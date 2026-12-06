@@ -2,7 +2,7 @@
   <img src="public/icon.svg" alt="PocketBeam icon" width="104" height="104" />
   <h1>PocketBeam</h1>
   <p><strong>Move files between your devices. Keep them on your phone.</strong></p>
-  <p>A local-first, resumable file-transfer and shared-clipboard hub hosted by an Android phone with Termux.</p>
+  <p>A local-first, resumable file-transfer and shared-clipboard hub that turns an Android phone into your personal file-sharing server.</p>
   <p>
     <a href="https://github.com/FullStackFailures/PocketBeam"><img src="https://img.shields.io/github/stars/FullStackFailures/PocketBeam?style=flat" alt="GitHub stars" /></a>
     <a href="https://github.com/FullStackFailures/PocketBeam/network/members"><img src="https://img.shields.io/github/forks/FullStackFailures/PocketBeam?style=flat" alt="GitHub forks" /></a>
@@ -17,160 +17,174 @@
 
 ## What is PocketBeam?
 
-PocketBeam turns an Android phone into a small, temporary file server for devices on the same trusted Wi-Fi network or phone hotspot. Open the pairing link on another device and transfer files through its browser—no companion app, account, cloud drive, external server, or paid API required.
+PocketBeam lets you transfer files between devices using nothing more than an Android phone, a browser, and a shared Wi-Fi network or phone hotspot.
 
-The phone is the host and remains the place where transferred files are stored. PocketBeam is built with Node.js core modules and a browser-based interface, so the project has **zero runtime npm dependencies**.
+Run PocketBeam on your Android phone. Open the pairing link on a laptop, tablet, or another phone. You can then send files and folders, resume interrupted uploads, download stored files, and share text between paired browsers.
 
-> **Current release: 2.1.0** · Android / Termux host · Browser clients · Private LAN use
+Your Android phone acts as the host, and transferred files are stored on that phone. You do not need to create an account, install a desktop client, subscribe to a cloud service, or upload your files to an external server.
 
-## Highlights
+PocketBeam is built with Node.js core modules and a browser interface. It has **zero runtime npm dependencies**.
 
-| Capability | What it does |
+> **Current version: 2.1.0** · Android / Termux host · Browser clients · Local-network transfers
+
+## Features
+
+| Capability | What you get |
 | --- | --- |
-| **Resumable transfers** | Uploads are split into 4 MiB chunks. Interrupted transfers can continue by selecting the same source file again. |
-| **Transfer controls** | Pause, resume, retry, or cancel transfers; view progress, throughput, and estimated time remaining. |
-| **Folder uploads** | Select a directory and preserve relative paths when the browser exposes directory information. |
-| **Multiple transfers** | Process up to two files concurrently, with bounded chunk-request concurrency per file. |
-| **Live device presence** | See browsers that have paired with this PocketBeam session and are actively sending presence heartbeats. |
-| **Shared clipboard** | Send text to paired browsers in real time. Recipients choose when to copy it to their system clipboard. |
-| **File library** | Preview supported content, download files, and remove stored items. |
-| **Saved notes** | Keep text and links in a persistent notes area. |
-| **Large-file handling** | No application-imposed file-size cap by default; actual limits depend on free storage, filesystem, and browser constraints. |
-| **Range downloads** | HTTP byte-range support allows compatible media players to seek within audio and video files. |
-| **Phone-first interface** | Responsive AMOLED-oriented UI, PWA shell, accessible controls, and consistent SVG icons. |
+| **Resumable transfers** | Files are uploaded in 4 MiB chunks. An interrupted upload can continue when you select the same source file again. |
+| **Transfer controls** | Pause, resume, retry, or cancel transfers. Track progress, transfer speed, and estimated time remaining. |
+| **Folder uploads** | Select a directory and preserve its relative folder structure when your browser supports it. |
+| **Multiple transfers** | Upload up to two files concurrently, with bounded chunk-request concurrency per file. |
+| **Connected devices** | See browsers that have paired with your PocketBeam session and are actively sending presence heartbeats. |
+| **Shared clipboard** | Send text to paired browsers in real time. Each recipient chooses when to copy it to their system clipboard. |
+| **File library** | Browse stored files, preview supported content, download files, and remove items. |
+| **Saved notes** | Save text and links in a notes area that persists across server restarts. |
+| **Large-file support** | No application-imposed file-size cap by default. Real limits depend on available storage, the filesystem, and browser capabilities. |
+| **Media seeking** | HTTP byte-range downloads allow compatible media players to seek within audio and video files. |
+| **Mobile-friendly interface** | Use a responsive, AMOLED-oriented interface with accessible controls and a Progressive Web App shell. |
 
-## Why PocketBeam?
+## What you need
 
-- **Local by design:** file bytes and saved notes stay in the host phone's `data/` directory.
-- **No cloud dependency:** no analytics, advertising, AI service, account system, or external storage provider.
-- **Lightweight server:** Node.js built-ins only; no `npm install` is required.
-- **Bounded memory use:** upload chunks stream to disk instead of buffering an entire large file in server memory.
-- **Safer file handling:** generated storage IDs, normalized relative paths, session-key-protected APIs, security headers, and restricted inline content types.
-- **Portable clients:** paired devices use a modern web browser; there is no separate desktop client to install.
+- An Android phone to run the PocketBeam server.
+- [Termux](https://termux.dev/) installed on that phone.
+- Node.js 18 or newer.
+- A second device with a modern web browser.
+- A trusted Wi-Fi network or phone hotspot shared by the devices.
 
-## Quick start on Android
+No root access, separate desktop application, database server, or paid API is required.
 
-PocketBeam is designed to run from **Termux** on the Android phone that will host the files.
+## Install and run on Android
 
-### 1. Install the requirements
+There are two ways to get PocketBeam onto your phone. **Cloning the repository from Termux is the simplest option.**
 
-Install Termux from a trusted distribution source, open it, and run:
+### Option A — Install using Git (recommended)
+
+1. Install Termux from a trusted distribution source and open it.
+2. Update packages and install Node.js and Git:
 
 ```bash
-termux-setup-storage
 pkg update -y
-pkg install -y nodejs-lts unzip
+pkg install -y nodejs-lts git
 ```
 
-Node.js 18 or newer is required. The project does not need a separate package-install step.
-
-### 2. Put the project on your phone
-
-For the Galaxy Experience folder used in this setup, extract the project into:
-
-```text
-Internal storage/Galaxy Experience/PocketBeam
-```
-
-From Termux, that path is:
+3. Clone PocketBeam and start it:
 
 ```bash
-/storage/emulated/0/Galaxy Experience/PocketBeam
-```
-
-### 3. Start the server
-
-```bash
-cd "/storage/emulated/0/Galaxy Experience/PocketBeam"
+git clone https://github.com/FullStackFailures/PocketBeam.git
+cd PocketBeam
 bash start.sh
 ```
 
-PocketBeam creates its local data folders and starts the server on port `8787` by default. The terminal prints the phone-local URL, a LAN pairing URL containing the session key, and the session key for manual pairing. If `qrencode` is installed, it also prints a terminal QR code.
+### Option B — Install from the ZIP archive
 
-### 4. Pair another device
+1. Open the repository on GitHub.
+2. Select **Code → Download ZIP** and save the archive to your Android phone.
+3. Extract the archive using your preferred file manager.
+4. In Termux, enable shared-storage access if you extracted the project into Android shared storage:
 
-1. Connect the phone and receiving device to the same trusted Wi-Fi network or phone hotspot.
+```bash
+termux-setup-storage
+pkg install -y nodejs-lts unzip
+```
+
+5. Move into the extracted `PocketBeam` directory and start the server. For example, if you extracted it directly into the root of internal shared storage:
+
+```bash
+cd "/storage/emulated/0/PocketBeam"
+bash start.sh
+```
+
+The example path is only a default example. Use the actual folder where you extracted the project. You can also keep the project inside Termux's home directory.
+
+### Connect your devices
+
+1. Connect your Android phone and the receiving device to the same trusted Wi-Fi network or phone hotspot.
 2. Keep PocketBeam running in Termux.
-3. Open the pairing URL on the other device, or scan the terminal QR code.
-4. Select files or a folder in the browser and manage the transfer from the transfer panel.
+3. Open the pairing URL printed in the Termux terminal on the receiving device. You can also scan the terminal QR code when optional QR support is installed.
+4. The PocketBeam interface opens in the receiving device's browser. Select files or a folder and start transferring.
+5. Use the file library to view or download items stored on the host phone.
 
-Use the phone-local URL on the host phone. The Termux process must remain active while transfers are in progress. Press `Ctrl+C` to stop the server.
+Use the phone-local URL printed in Termux to open PocketBeam on the host phone itself. The Termux process must remain active during transfers. Press `Ctrl+C` in Termux to stop the server.
 
 ## Configuration
 
-PocketBeam reads configuration from environment variables:
+PocketBeam can be configured with environment variables:
 
 | Variable | Default | Description |
 | --- | --- | --- |
 | `PORT` | `8787` | HTTP port used by the server. |
-| `MAX_FILE_MB` | `0` (no app cap) | Optional positive per-file limit in MiB. `0`, unset, or invalid values leave the application-level cap disabled. |
+| `MAX_FILE_MB` | `0` (no application cap) | Optional positive per-file limit in MiB. When unset or set to `0`, the application-level cap is disabled. |
 | `POCKETBEAM_DATA_DIR` | `./data` | Directory used for stored files, metadata, notes, and incomplete transfers. |
 
-Example: change the port and apply a 20 GiB per-file cap:
+For example, to use port 8788 and set a 20 GiB per-file limit:
 
 ```bash
 PORT=8788 MAX_FILE_MB=20480 bash start.sh
 ```
 
-The default does **not** mean infinite storage. Available phone storage, filesystem constraints, browser limitations, and JavaScript's safe integer range remain practical limits. Leave extra free space for incoming chunks and filesystem overhead.
+Disabling the application-level limit does **not** mean storage is unlimited. Available phone storage, filesystem constraints, browser limitations, and JavaScript's safe integer range remain practical limits. Keep additional free space available for incoming chunks and filesystem overhead.
 
 ## Folder upload compatibility
 
-Folder selection is browser-dependent. PocketBeam uses `showDirectoryPicker()` where supported and falls back to the `webkitdirectory` input where available. If a browser returns a flat file selection without relative directory paths, PocketBeam rejects that selection rather than silently flattening the folder structure.
+Folder selection depends on your browser. PocketBeam uses `showDirectoryPicker()` where supported and falls back to the `webkitdirectory` input where available.
 
-Some mobile browsers may open a regular file picker for the folder action. Use an up-to-date browser and check that it supports directory selection before relying on folder uploads. Individual file uploads remain available independently of folder-picker support.
+Some mobile browsers may open a regular file picker instead of a folder picker. If a browser returns a flat file list without relative directory paths, PocketBeam rejects that selection rather than silently flattening your folder structure.
+
+For the best experience, use an up-to-date browser with directory-selection support. Individual file uploads work independently of folder-picker support.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    A[Android phone running Termux] --> B[PocketBeam Node.js server]
-    B --> C[(Local data directory)]
-    D[Phone browser] <-->|Pairing key / HTTP| B
-    E[Other device browser] <-->|Pairing link / HTTP| B
+    A[Your Android phone running Termux] --> B[PocketBeam Node.js server]
+    B --> C[(Files stored on your phone)]
+    D[Your phone browser] <-->|Pairing key / HTTP| B
+    E[Your laptop, tablet or other phone] <-->|Pairing link / HTTP| B
     E <-->|Chunked uploads / Range downloads| C
     D <-->|Live events / shared text| B
 ```
 
-- The server generates a new random session key each time it starts.
-- Protected API requests must include that session key.
+- PocketBeam generates a new random session key each time the server starts.
+- API requests that access the session must include the session key.
 - Uploads are staged as 4 MiB chunks on disk and assembled into stored files.
 - Incomplete transfer sessions expire after 24 hours.
-- Paired browsers send heartbeats; presence expires after 45 seconds without one.
-- Shared clipboard content and active presence are held in memory and reset when the server restarts.
+- Paired browsers send periodic heartbeats. Device presence expires after 45 seconds without a heartbeat.
+- Shared clipboard content and active device presence are held in memory and reset when the server restarts.
 
-## Data and persistence
+## Where your files are stored
 
-All persistent user content is stored locally under the configured data directory:
+PocketBeam stores persistent content locally in its configured data directory. By default, this is the `data/` folder inside the PocketBeam project:
 
 ```text
 data/
-├── files/       # Stored file bytes, named by generated UUIDs
+├── files/       # Stored file bytes, named with generated IDs
 ├── metadata/    # Original names, relative paths, MIME types, hashes and timestamps
 ├── notes/       # Saved text and links
-└── transfers/   # Incomplete chunk uploads and manifests (24-hour expiry)
+└── transfers/   # Incomplete chunk uploads and manifests
 ```
 
-Files and saved notes survive server restarts. Incomplete transfers expire after 24 hours. The pairing key changes on every start, so previous pairing links stop working. The shared clipboard is not persistent and is cleared when the server restarts.
+Completed files and saved notes remain available after the server restarts. Incomplete transfers expire after 24 hours. Your pairing key changes every time the server starts, so old pairing links stop working.
 
-To remove all PocketBeam content, stop the server and delete the configured data directory. Do not delete `data/` when upgrading if you want to preserve stored files and notes.
+The shared clipboard is temporary and is cleared when the server restarts. PocketBeam does not silently read your device's operating-system clipboard. You choose what text to share, and recipients tap **Copy** when they want to copy it.
+
+To remove all PocketBeam content, stop the server and delete the configured data directory. Do not delete `data/` when upgrading if you want to keep your stored files and notes.
 
 ## Security and privacy
 
-PocketBeam is a convenience tool for a **trusted private LAN**, not a hardened public file-sharing service.
+PocketBeam is intended for use on a **trusted private local network**. It is a convenient personal transfer tool, not a hardened public file-sharing service.
 
-- The server uses HTTP, not HTTPS. Pairing keys, file contents, and clipboard text are not encrypted in transit.
-- Anyone who can access a valid pairing link/key can interact with the session, including uploading, downloading, viewing notes, and deleting content.
-- Do not use PocketBeam on public Wi-Fi, guest networks you do not trust, or networks with unknown users.
-- Do not port-forward the server or expose it through a public tunnel or reverse proxy.
-- The browser does not silently read the operating-system clipboard. Text is shared only after the user submits it, and copying happens only after a recipient taps Copy.
-- PocketBeam does not make outbound analytics, advertising, AI, or cloud-storage requests.
+- PocketBeam uses HTTP, not HTTPS. Pairing keys, file contents, and clipboard text are not encrypted while travelling over the local network.
+- Anyone who can reach the server and obtain a valid pairing link or key may be able to interact with the session, including uploading, downloading, viewing notes, and deleting content.
+- Avoid public Wi-Fi, untrusted guest networks, and networks with unknown users.
+- Do not expose PocketBeam to the public internet using router port forwarding, a public tunnel, or a reverse proxy.
+- Your browser's operating-system clipboard is not read silently. You submit text to share, and each recipient explicitly chooses to copy it.
+- PocketBeam does not make outbound analytics, advertising, AI-service, or cloud-storage requests.
 
-Read [SECURITY.md](SECURITY.md) for the security model and [PRIVACY.md](PRIVACY.md) for the data-handling summary. Please do not use PocketBeam for highly sensitive transfers.
+Read [SECURITY.md](SECURITY.md) for the security model and [PRIVACY.md](PRIVACY.md) for details about data handling. Avoid using PocketBeam for highly sensitive transfers.
 
-## Development
+## Run tests or contribute
 
-Requirements: Node.js 18 or newer.
+To run PocketBeam's automated tests or work on the source code, use Node.js 18 or newer:
 
 ```bash
 git clone https://github.com/FullStackFailures/PocketBeam.git
@@ -178,21 +192,25 @@ cd PocketBeam
 node --test
 ```
 
-Or run the package script:
+You can also run the test script:
 
 ```bash
 npm test
 ```
 
-There is no `npm install` step because PocketBeam uses only Node.js built-in modules. Start the app locally with:
+There is no `npm install` step because PocketBeam uses only Node.js built-in modules. To start the server from the project directory:
 
 ```bash
 npm start
 ```
 
-The test suite covers request authentication, safe filename and path handling, uploads, byte-range downloads, notes, transfer resume/cancellation, expiry, live presence, Server-Sent Events, clipboard behavior, upload limits, directory-picker behavior, and multi-batch assembly.
+The test suite covers request authentication, safe filename and path handling, uploads, byte-range downloads, notes, transfer resume and cancellation, expiry, live presence, Server-Sent Events, clipboard behavior, upload limits, folder-picker behavior, and multi-batch assembly.
 
-## Project layout
+Bug reports, reproducible issues, and focused improvements are welcome. Run `node --test` before submitting a pull request and include relevant documentation updates. See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
+
+For security-sensitive reports, use GitHub's private vulnerability reporting where available. Do not publish exploit details in a public issue.
+
+## Project structure
 
 ```text
 PocketBeam/
@@ -207,78 +225,72 @@ PocketBeam/
 │   ├── sw.js                       # Service worker
 │   ├── manifest.webmanifest        # PWA manifest
 │   └── icon.svg                    # App icon
-├── test/server.test.js             # Node test-runner suite
-├── docs/superpowers/               # v2 design and implementation notes
-├── data/                           # Runtime data (not committed)
+├── test/server.test.js             # Automated test suite
+├── docs/superpowers/               # Design and implementation notes
+├── data/                           # Runtime files and metadata (created locally)
 ├── SECURITY.md                     # Security model and safe-use guidance
 ├── PRIVACY.md                      # Data handling and privacy notes
 ├── CHANGELOG.md                    # Version history
 └── LICENSE                         # MIT license
 ```
 
-## Releases and version history
+## Version history
 
-See [CHANGELOG.md](CHANGELOG.md) for the detailed release history.
+See [CHANGELOG.md](CHANGELOG.md) for the complete release history.
 
-- **2.1.0** — removed the default 1 GiB application cap, improved folder-selection fallback behavior, and reduced peak final-assembly storage overhead.
-- **2.0.0** — added resumable chunked uploads, folder uploads, transfer controls, active-device presence, live shared clipboard, and a refreshed interface.
-- **1.0.0** — initial local file and clipboard bridge with session pairing, streaming downloads, notes, previews, and deletion.
+- **2.1.0** — removed the default 1 GiB application cap, improved folder-selection fallback behavior, and reduced temporary storage overhead during final assembly.
+- **2.0.0** — introduced resumable chunked uploads, folder uploads, transfer controls, connected-device presence, live shared clipboard, and a refreshed interface.
+- **1.0.0** — initial local file and clipboard bridge with session pairing, streaming downloads, notes, previews, and file deletion.
 
 ## Troubleshooting
 
 <details>
-  <summary><strong>The pairing link does not open on another device</strong></summary>
+  <summary><strong>Another device cannot open the pairing link</strong></summary>
 
-  Confirm both devices are on the same Wi-Fi/hotspot, disable guest-network/client isolation, temporarily turn off VPNs, and verify that the phone's IP address has not changed. Keep Termux running.
+  Confirm both devices are on the same Wi-Fi network or hotspot. Guest-network or client isolation, VPNs, and firewall settings can block local connections. Keep Termux running and check whether your phone's IP address has changed.
 </details>
 
 <details>
-  <summary><strong>The page says the device is not paired</strong></summary>
+  <summary><strong>PocketBeam says the device is not paired</strong></summary>
 
-  Open the complete pairing URL, including the part after `#`, or enter the session key printed in Termux. Restarting the server invalidates previous keys and pairing links.
+  Open the complete pairing URL, including the part after `#`, or enter the session key printed in Termux. Restarting the server invalidates previous session keys and pairing links.
 </details>
 
 <details>
   <summary><strong>A transfer stops or fails</strong></summary>
 
-  Use Retry in the transfer row. After a browser reload, select the same source file again to resume a matching incomplete transfer. Confirm that the phone has sufficient free storage.
+  Use **Retry** in the transfer row. After a browser reload, select the same source file again to resume a matching incomplete transfer. Check that your phone has enough free storage.
 </details>
 
 <details>
-  <summary><strong>A paired device disappears</strong></summary>
+  <summary><strong>A connected device disappears</strong></summary>
 
-  Presence is based on active browser heartbeats, not router-level device discovery. A closed or suspended browser expires from the list after 45 seconds and should reappear when it reconnects.
+  Device presence is based on active browser heartbeats, not router-level device discovery. A closed or suspended browser expires from the list after 45 seconds and should reappear when it reconnects.
 </details>
 
 <details>
-  <summary><strong>The folder picker selects files without folders</strong></summary>
+  <summary><strong>The folder picker does not preserve folders</strong></summary>
 
-  Folder support depends on the browser. PocketBeam rejects a flat selection when relative paths are unavailable so the folder structure is not silently lost. Try a browser with directory-picker support, or send individual files.
+  Folder support depends on the browser. PocketBeam rejects a flat selection when relative paths are unavailable so your folder structure is not silently lost. Try a browser with directory-picker support, or transfer individual files.
 </details>
 
 <details>
-  <summary><strong>The clipboard did not copy automatically</strong></summary>
+  <summary><strong>The clipboard does not copy automatically</strong></summary>
 
-  That is intentional. Paste text into PocketBeam and choose Share with devices. The receiving device must tap Copy to place the text in its system clipboard.
+  This is intentional. Paste text into PocketBeam and choose **Share with devices**. On the receiving device, tap **Copy** to place the text on that device's system clipboard.
 </details>
 
 <details>
   <summary><strong>Port 8787 is already in use</strong></summary>
 
-  Start PocketBeam with another port, for example `PORT=8788 bash start.sh`, and use the new URL printed in Termux.
+  Start PocketBeam with another port, for example `PORT=8788 bash start.sh`, and open the new URL printed in Termux.
 </details>
 
 <details>
   <summary><strong>No QR code appears in Termux</strong></summary>
 
-  The pairing URL still works. QR output is optional and requires `qrencode` (`pkg install qrencode`).
+  The pairing URL still works. QR output is optional and requires `qrencode`. Install it with `pkg install qrencode`.
 </details>
-
-## Contributing
-
-Bug reports, reproducible issues, and focused improvements are welcome. Before opening a pull request, run `node --test` and include any relevant documentation updates. See [CONTRIBUTING.md](CONTRIBUTING.md) for the project conventions.
-
-For security-sensitive reports, use GitHub's private vulnerability reporting where it is enabled; do not publish exploit details in a public issue.
 
 ## License and acknowledgements
 
@@ -289,5 +301,5 @@ The design research considered projects such as [PairDrop](https://github.com/sc
 ---
 
 <div align="center">
-  <sub>Built for quick, private transfers between devices on your own network.</sub>
+  <sub>Transfer what you need. Keep control of where your files go.</sub>
 </div>
