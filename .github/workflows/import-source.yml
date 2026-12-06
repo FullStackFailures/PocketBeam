@@ -1,0 +1,40 @@
+name: Import PocketBeam v2.1.0
+on:
+  push:
+    paths:
+      - "source/IMPORT_READY"
+permissions:
+  contents: write
+jobs:
+  import-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Rebuild and expand source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat source/parts/part-*.b64 | base64 --decode > "$RUNNER_TEMP/pocketbeam.tar.xz"
+          mkdir -p "$RUNNER_TEMP/pocketbeam-src"
+          tar -xJf "$RUNNER_TEMP/pocketbeam.tar.xz" -C "$RUNNER_TEMP/pocketbeam-src"
+          test -f "$RUNNER_TEMP/pocketbeam-src/PocketBeam/server.js"
+          rm -rf source
+          cp -a "$RUNNER_TEMP/pocketbeam-src/PocketBeam/." .
+      - name: Run test suite before import
+        run: node --test
+      - name: Commit expanded source
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "feat: import complete PocketBeam v2.1.0 source"
+          git push origin HEAD:main
