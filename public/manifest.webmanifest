@@ -1,0 +1,17 @@
+{
+  "name": "PocketBeam Local File Bridge",
+  "short_name": "PocketBeam",
+  "description": "Move files, folders and shared text between devices on your local network.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090c11",
+  "theme_color": "#090c11",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

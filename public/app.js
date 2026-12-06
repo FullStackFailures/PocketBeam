@@ -1,0 +1,1002 @@
+'use strict';
+
+const $ = (selector) => document.querySelector(selector);
+const tokenStorageKey = 'pocketbeam.session.v2';
+const deviceIdStorageKey = 'pocketbeam.device-id.v2';
+const deviceNameStorageKey = 'pocketbeam.device-name.v2';
+const routeToken = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
+let sessionToken = routeToken || localStorage.getItem(tokenStorageKey) || '';
+if (routeToken) {
+  localStorage.setItem(tokenStorageKey, routeToken);
+  history.replaceState(null, '', window.location.pathname + window.location.search);
+}
+
+const createId = () => {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return [...bytes].map((value) => value.toString(16).padStart(2, '0')).join('');
+};
+const deviceId = localStorage.getItem(deviceIdStorageKey) || createId();
+localStorage.setItem(deviceIdStorageKey, deviceId);
+
+let deviceName = localStorage.getItem(deviceNameStorageKey) || detectDeviceName();
+let allFiles = [];
+let allNotes = [];
+let allTransfers = [];
+let connectedDevices = [];
+let sharedClipboard = null;
+let sessionInfo = null;
+let eventSource = null;
+let toastTimer;
+let queueRunning = false;
+let heartbeatTimer = null;
+let currentPreviewUrl = null;
+const transferTasks = [];
+const claimedTransferIds = new Set();
+
+const fileInput = $('#fileInput');
+const folderInput = $('#folderInput');
+const dropzone = $('#dropzone');
+
+function detectDeviceName() {
+  const ua = navigator.userAgent || '';
+  if (/iPad|Tablet/i.test(ua)) return 'Tablet';
+  if (/Android/i.test(ua)) return 'Android phone';
+  if (/iPhone|iPod/i.test(ua)) return 'iPhone';
+  if (/Windows/i.test(ua)) return 'Windows PC';
+  if (/Macintosh|Mac OS/i.test(ua)) return 'Mac';
+  if (/Linux/i.test(ua)) return 'Linux device';
+  return 'My device';
+}
+
+function svgIcon(name) {
+  const paths = {
+    file: '<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-5-5L5 20"/>',
+    video: '<rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3z"/>',
+    audio: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+    archive: '<path d="M4 7h16v14H4zM3 3h18v4H3z"/><path d="M10 11h4M10 15h4"/>',
+    document: '<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>',
+    download: '<path d="M12 3v12m-5-5 5 5 5-5"/><path d="M4 17v3h16v-3"/>',
+    eye: '<path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/>',
+    trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 14h10l1-14M9 7V4h6v3"/>',
+    pause: '<path d="M8 5h3v14H8zM15 5h3v14h-3z"/>',
+    play: '<path d="m8 5 11 7-11 7z"/>',
+    refresh: '<path d="M20 7v5h-5M4 17v-5h5M5.8 9a7 7 0 0 1 11.7-2L20 12M4 12l2.4 4.9a7 7 0 0 0 11.8-1.7"/>',
+    phone: '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/>',
+    desktop: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    tablet: '<rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M11 18.5h2"/>',
+    copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
+    check: '<path d="m5 12 4 4L19 6"/>',
+    close: '<path d="m6 6 12 12M18 6 6 18"/>',
+    folder: '<path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  };
+  return `<svg viewBox="0 0 24 24" aria-hidden="true">${paths[name] || paths.file}</svg>`;
+}
+
+function showToast(message) {
+  const toast = $('#toast');
+  toast.textContent = String(message || 'Done');
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 3100);
+}
+
+function formatBytes(bytes) {
+  const value = Number(bytes);
+  if (!Number.isFinite(value) || value <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const index = Math.min(Math.floor(Math.log(value) / Math.log(1024)), units.length - 1);
+  return `${(value / (1024 ** index)).toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
+}
+
+function formatDuration(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return '—';
+  if (seconds < 60) return `${Math.ceil(seconds)}s left`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ${Math.ceil(seconds % 60)}s left`;
+  return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m left`;
+}
+
+function formatDate(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Just now';
+  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(date);
+}
+
+function pairedUrl() {
+  const hostIp = sessionInfo?.localAddresses?.[0]?.address;
+  const port = window.location.port ? `:${window.location.port}` : '';
+  const protocol = window.location.protocol;
+  const host = hostIp || window.location.hostname;
+  return `${protocol}//${host}${port}/#${sessionToken}`;
+}
+
+async function copyText(value) {
+  const text = String(value ?? '');
+  try {
+    if (navigator.clipboard?.writeText && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const temporary = document.createElement('textarea');
+      temporary.value = text;
+      temporary.setAttribute('readonly', '');
+      temporary.style.position = 'fixed';
+      temporary.style.opacity = '0';
+      document.body.appendChild(temporary);
+      temporary.select();
+      const copied = document.execCommand('copy');
+      temporary.remove();
+      if (!copied) throw new Error('Clipboard permission is unavailable. Select and copy the text manually.');
+    }
+    showToast('Copied to clipboard');
+  } catch (error) {
+    showToast(error.message || 'Could not copy this text');
+  }
+}
+
+function showPairGate() {
+  $('#pairGate').hidden = false;
+  $('#pairKeyInput').focus();
+}
+
+function acceptPairingKey(value) {
+  const key = String(value || '').trim().replace(/^#/, '');
+  if (key.length < 20) return showToast('That session key looks incomplete.');
+  sessionToken = key;
+  localStorage.setItem(tokenStorageKey, sessionToken);
+  $('#pairGate').hidden = true;
+  boot();
+}
+
+async function api(path, options = {}) {
+  const headers = new Headers(options.headers || {});
+  if (sessionToken) headers.set('Authorization', `Bearer ${sessionToken}`);
+  if (options.body && !(options.body instanceof Blob) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  const response = await fetch(path, { ...options, headers, cache: 'no-store' });
+  let payload = {};
+  const contentType = response.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error || `Request failed (${response.status}).`);
+  return payload;
+}
+
+function updateConnectionUI() {
+  $('#connectUrl').textContent = pairedUrl();
+  const addresses = sessionInfo?.localAddresses || [];
+  $('#networkHint').textContent = addresses[0]?.address ? `Wi-Fi · ${addresses[0].address}` : 'Same Wi-Fi or hotspot';
+  $('#fileLimit').textContent = Number.isFinite(sessionInfo?.maxFileBytes)
+    ? `Up to ${formatBytes(sessionInfo.maxFileBytes)} / file`
+    : Number.isFinite(sessionInfo?.availableStorageBytes)
+      ? `No cap · ${formatBytes(sessionInfo.availableStorageBytes)} free`
+      : 'No cap · storage-limited';
+}
+
+function createFileRow(file) {
+  const row = document.createElement('article');
+  row.className = 'file-row';
+  const icon = document.createElement('span');
+  icon.className = 'file-type-icon';
+  const mime = String(file.mimeType || '');
+  icon.innerHTML = svgIcon(mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'audio' : mime.includes('zip') || mime.includes('compressed') ? 'archive' : 'document');
+  const details = document.createElement('div');
+  details.className = 'file-details';
+  const title = document.createElement('div');
+  title.className = 'file-title';
+  title.textContent = file.originalName || 'Untitled file';
+  const subtitle = document.createElement('div');
+  subtitle.className = 'file-subtitle';
+  subtitle.textContent = `${file.relativePath || file.originalName} · ${formatBytes(file.size)} · ${formatDate(file.createdAt)}`;
+  details.append(title, subtitle);
+  const actions = document.createElement('div');
+  actions.className = 'file-actions';
+  const previewable = mime.startsWith('image/') || mime.startsWith('video/') || mime.startsWith('audio/') || mime === 'application/pdf' || mime.startsWith('text/');
+  if (previewable) {
+    const preview = document.createElement('button');
+    preview.type = 'button';
+    preview.className = 'file-action';
+    preview.setAttribute('aria-label', `Preview ${file.originalName}`);
+    preview.title = 'Preview';
+    preview.innerHTML = svgIcon('eye');
+    preview.addEventListener('click', () => openPreview(file));
+    actions.appendChild(preview);
+  }
+  const download = document.createElement('a');
+  download.className = 'file-action';
+  download.setAttribute('aria-label', `Download ${file.originalName}`);
+  download.title = 'Download';
+  download.href = `/api/files/${encodeURIComponent(file.id)}/content?key=${encodeURIComponent(sessionToken)}`;
+  download.download = file.originalName;
+  download.innerHTML = svgIcon('download');
+  actions.appendChild(download);
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'file-action danger';
+  remove.setAttribute('aria-label', `Delete ${file.originalName}`);
+  remove.title = 'Delete';
+  remove.innerHTML = svgIcon('trash');
+  remove.addEventListener('click', () => deleteFile(file));
+  actions.appendChild(remove);
+  row.append(icon, details, actions);
+  return row;
+}
+
+function renderFiles() {
+  const list = $('#fileList');
+  const query = $('#fileSearch').value.trim().toLowerCase();
+  const filtered = allFiles.filter((file) => `${file.originalName} ${file.relativePath || ''}`.toLowerCase().includes(query));
+  $('#fileCount').textContent = String(allFiles.length);
+  $('#fileCountBubble').textContent = String(allFiles.length);
+  list.replaceChildren();
+  if (!filtered.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    const icon = document.createElement('span');
+    icon.className = 'empty-icon';
+    icon.innerHTML = svgIcon('folder');
+    const title = document.createElement('strong');
+    title.textContent = query ? 'No matching files' : 'No files yet';
+    const hint = document.createElement('span');
+    hint.textContent = query ? 'Try a different search term.' : 'Files sent from your other devices will appear here.';
+    empty.append(icon, title, hint);
+    list.appendChild(empty);
+    return;
+  }
+  for (const file of filtered) list.appendChild(createFileRow(file));
+}
+
+function createNoteRow(note) {
+  const row = document.createElement('article');
+  row.className = 'note-row';
+  const text = document.createElement('div');
+  text.className = 'note-text';
+  text.textContent = note.text;
+  const foot = document.createElement('div');
+  foot.className = 'note-row-foot';
+  const date = document.createElement('span');
+  date.className = 'note-date';
+  date.textContent = formatDate(note.createdAt);
+  const actions = document.createElement('div');
+  actions.className = 'note-actions';
+  const copy = document.createElement('button');
+  copy.type = 'button';
+  copy.textContent = 'Copy';
+  copy.addEventListener('click', () => copyText(note.text));
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.textContent = 'Delete';
+  remove.addEventListener('click', async () => {
+    try { await api(`/api/notes/${encodeURIComponent(note.id)}`, { method: 'DELETE' }); await refreshData(); showToast('Saved note deleted'); }
+    catch (error) { showToast(error.message); }
+  });
+  actions.append(copy, remove);
+  foot.append(date, actions);
+  row.append(text, foot);
+  return row;
+}
+
+function renderNotes() {
+  const list = $('#noteList');
+  list.replaceChildren();
+  $('#noteCount').textContent = String(allNotes.length);
+  if (!allNotes.length) {
+    const empty = document.createElement('div');
+    empty.className = 'note-empty';
+    empty.textContent = 'No saved notes.';
+    list.appendChild(empty);
+    return;
+  }
+  for (const note of allNotes.slice(0, 8)) list.appendChild(createNoteRow(note));
+}
+
+function renderClipboard() {
+  const current = $('#clipboardCurrent');
+  current.replaceChildren();
+  if (!sharedClipboard?.text) {
+    const empty = document.createElement('div');
+    empty.className = 'clipboard-empty';
+    empty.textContent = 'Nothing shared yet. Your latest text will show here.';
+    current.appendChild(empty);
+    return;
+  }
+  const card = document.createElement('div');
+  card.className = 'clipboard-preview';
+  const top = document.createElement('div');
+  top.className = 'clipboard-preview-top';
+  const source = document.createElement('span');
+  source.textContent = `Shared by ${sharedClipboard.deviceName || 'A device'}`;
+  const text = document.createElement('div');
+  text.className = 'clipboard-preview-text';
+  text.textContent = sharedClipboard.text;
+  const foot = document.createElement('div');
+  foot.className = 'clipboard-preview-foot';
+  const when = document.createElement('small');
+  when.textContent = formatDate(sharedClipboard.updatedAt);
+  const buttons = document.createElement('div');
+  buttons.className = 'note-actions';
+  const copy = document.createElement('button');
+  copy.type = 'button';
+  copy.className = 'transfer-control';
+  copy.innerHTML = `${svgIcon('copy')} Copy`;
+  copy.addEventListener('click', () => copyText(sharedClipboard.text));
+  const save = document.createElement('button');
+  save.type = 'button';
+  save.className = 'transfer-control';
+  save.textContent = 'Save note';
+  save.addEventListener('click', async () => {
+    try {
+      await api('/api/notes', { method: 'POST', body: JSON.stringify({ text: sharedClipboard.text }) });
+      await refreshData();
+      $('#notesDetails').open = true;
+      showToast('Saved to notes');
+    } catch (error) { showToast(error.message); }
+  });
+  buttons.append(copy, save);
+  top.appendChild(source);
+  foot.append(when, buttons);
+  card.append(top, text, foot);
+  current.appendChild(card);
+}
+
+function deviceIcon(kind) {
+  return kind === 'mobile' ? 'phone' : kind === 'tablet' ? 'tablet' : 'desktop';
+}
+
+function renderDevices(devices = connectedDevices) {
+  connectedDevices = Array.isArray(devices) ? devices : [];
+  $('#deviceCount').textContent = String(connectedDevices.length);
+  $('#deviceCountBadge').textContent = String(connectedDevices.length);
+  const list = $('#deviceList');
+  list.replaceChildren();
+  if (!connectedDevices.length) {
+    const empty = document.createElement('div');
+    empty.className = 'device-empty';
+    empty.textContent = 'Waiting for another device to connect.';
+    list.appendChild(empty);
+    return;
+  }
+  for (const device of connectedDevices) {
+    const item = document.createElement('div');
+    item.className = 'device-item';
+    const avatar = document.createElement('span');
+    avatar.className = 'device-avatar';
+    avatar.innerHTML = svgIcon(deviceIcon(device.kind));
+    const copy = document.createElement('div');
+    copy.className = 'device-copy';
+    const name = document.createElement('strong');
+    name.textContent = device.name || 'Device';
+    const state = document.createElement('span');
+    state.textContent = device.deviceId === deviceId ? 'This browser · Connected' : 'Connected now';
+    copy.append(name, state);
+    item.append(avatar, copy);
+    if (device.deviceId === deviceId) {
+      const you = document.createElement('span');
+      you.className = 'you-chip';
+      you.textContent = 'YOU';
+      item.appendChild(you);
+    }
+    list.appendChild(item);
+  }
+}
+
+function renderRecoveries() {
+  const panel = $('#recoveryPanel');
+  const recoverable = allTransfers.filter((transfer) => transfer.totalChunks > transfer.uploadedChunks.length);
+  if (!recoverable.length) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+  $('#recoveryText').textContent = `${recoverable.length} incomplete ${recoverable.length === 1 ? 'upload is' : 'uploads are'} saved on this phone. Select the same source files to resume.`;
+  const list = $('#recoveryList');
+  list.replaceChildren();
+  for (const transfer of recoverable.slice(0, 4)) {
+    const line = document.createElement('div');
+    line.textContent = `${transfer.relativePath || transfer.originalName} · ${formatBytes(transfer.size)} · ${transfer.uploadedChunks.length}/${transfer.totalChunks} chunks`;
+    list.appendChild(line);
+  }
+}
+
+async function refreshData() {
+  const [session, files, notes, transfers, clip, deviceResponse] = await Promise.all([
+    api('/api/session'), api('/api/files'), api('/api/notes'), api('/api/transfers'), api('/api/clipboard'), api('/api/devices'),
+  ]);
+  sessionInfo = session;
+  allFiles = files.files || [];
+  allNotes = notes.notes || [];
+  allTransfers = transfers.transfers || [];
+  sharedClipboard = clip.clipboard || null;
+  connectedDevices = deviceResponse.devices || [];
+  $('#storageUsed').textContent = formatBytes(session.storedBytes);
+  updateConnectionUI();
+  renderFiles();
+  renderNotes();
+  renderClipboard();
+  renderDevices();
+  renderRecoveries();
+}
+
+function updateHostStatus(state, label) {
+  const status = $('#hostStatus');
+  status.classList.toggle('is-error', state === 'error');
+  status.classList.toggle('is-warning', state === 'warning');
+  status.querySelector('span').textContent = label;
+}
+
+function connectEventStream() {
+  if (eventSource) eventSource.close();
+  eventSource = new EventSource(`/api/events?key=${encodeURIComponent(sessionToken)}`);
+  eventSource.addEventListener('ready', () => updateHostStatus('online', 'Connected'));
+  eventSource.addEventListener('devices', (event) => {
+    try { renderDevices(JSON.parse(event.data).devices || []); } catch {}
+  });
+  eventSource.addEventListener('clipboard', (event) => {
+    try {
+      sharedClipboard = JSON.parse(event.data).clipboard || null;
+      renderClipboard();
+    } catch {}
+  });
+  eventSource.addEventListener('file-added', () => refreshData().catch(() => {}));
+  eventSource.addEventListener('file-deleted', () => refreshData().catch(() => {}));
+  eventSource.addEventListener('note-added', () => refreshData().catch(() => {}));
+  eventSource.addEventListener('note-deleted', () => refreshData().catch(() => {}));
+  eventSource.onerror = () => updateHostStatus('warning', 'Reconnecting');
+}
+
+async function sendPresence() {
+  const kind = /iPad|Tablet/i.test(navigator.userAgent) ? 'tablet' : /Android|iPhone|iPod/i.test(navigator.userAgent) ? 'mobile' : /Windows|Macintosh|Linux/i.test(navigator.userAgent) ? 'desktop' : 'other';
+  const result = await api('/api/presence', {
+    method: 'POST',
+    body: JSON.stringify({ deviceId, name: deviceName, kind }),
+  });
+  renderDevices(result.devices || []);
+}
+
+function openPreview(file) {
+  const dialog = $('#previewDialog');
+  const body = $('#previewBody');
+  body.replaceChildren();
+  $('#previewTitle').textContent = file.relativePath || file.originalName;
+  const source = `/api/files/${encodeURIComponent(file.id)}/content?inline=1&key=${encodeURIComponent(sessionToken)}`;
+  currentPreviewUrl = source;
+  let element;
+  if (file.mimeType.startsWith('image/')) {
+    element = document.createElement('img');
+    element.alt = file.originalName;
+  } else if (file.mimeType.startsWith('video/')) {
+    element = document.createElement('video');
+    element.controls = true;
+    element.playsInline = true;
+  } else if (file.mimeType.startsWith('audio/')) {
+    element = document.createElement('audio');
+    element.controls = true;
+  } else {
+    element = document.createElement('iframe');
+    element.title = file.originalName;
+  }
+  element.src = source;
+  body.appendChild(element);
+  if (typeof dialog.showModal === 'function') dialog.showModal();
+  else dialog.setAttribute('open', '');
+}
+
+async function deleteFile(file) {
+  if (!window.confirm(`Delete “${file.relativePath || file.originalName}” from this phone?`)) return;
+  try {
+    await api(`/api/files/${encodeURIComponent(file.id)}`, { method: 'DELETE' });
+    await refreshData();
+    showToast('File deleted from this phone');
+  } catch (error) { showToast(error.message); }
+}
+
+function taskLoadedBytes(task) {
+  let current = task.doneBytes;
+  for (const value of task.inflightBytes.values()) current += value;
+  return Math.min(task.file.size, current);
+}
+
+function sampleTaskSpeed(task) {
+  const now = performance.now();
+  const loaded = taskLoadedBytes(task);
+  if (now - task.sampleAt >= 450) {
+    const elapsed = (now - task.sampleAt) / 1000;
+    const delta = Math.max(0, loaded - task.sampleBytes);
+    const instant = delta / Math.max(elapsed, 0.001);
+    task.speedBps = task.speedBps ? (task.speedBps * 0.55 + instant * 0.45) : instant;
+    task.sampleAt = now;
+    task.sampleBytes = loaded;
+  }
+  return loaded;
+}
+
+function transferStateLabel(task) {
+  if (task.state === 'completed') return 'Completed';
+  if (task.state === 'paused') return 'Paused';
+  if (task.state === 'failed') return 'Needs retry';
+  if (task.state === 'cancelled') return 'Cancelled';
+  if (task.state === 'starting') return 'Preparing';
+  if (task.state === 'uploading') return 'Uploading';
+  return 'Queued';
+}
+
+function renderTransferQueue() {
+  const wrap = $('#transferQueueWrap');
+  const queue = $('#transferQueue');
+  wrap.hidden = transferTasks.length === 0;
+  queue.replaceChildren();
+  const active = transferTasks.filter((task) => ['pending', 'starting', 'uploading', 'paused', 'failed'].includes(task.state)).length;
+  $('#queueSummary').textContent = `${active} active · ${transferTasks.filter((task) => task.state === 'completed').length} completed`;
+  for (const task of transferTasks.slice().reverse().slice(0, 12)) {
+    const row = document.createElement('article');
+    row.className = 'transfer-row';
+    const top = document.createElement('div');
+    top.className = 'transfer-row-top';
+    const icon = document.createElement('span');
+    icon.className = 'file-type-icon';
+    icon.innerHTML = svgIcon(task.relativePath.includes('/') ? 'folder' : 'file');
+    const main = document.createElement('div');
+    main.className = 'transfer-main';
+    const name = document.createElement('div');
+    name.className = 'transfer-name';
+    name.textContent = task.file.name;
+    const path = document.createElement('div');
+    path.className = 'transfer-path';
+    path.textContent = task.relativePath === task.file.name ? formatBytes(task.file.size) : task.relativePath;
+    main.append(name, path);
+    const state = document.createElement('span');
+    state.className = 'transfer-state';
+    state.dataset.state = task.state;
+    state.textContent = transferStateLabel(task);
+    top.append(icon, main, state);
+
+    const line = document.createElement('div');
+    line.className = 'transfer-progress-line';
+    const fill = document.createElement('span');
+    const percent = task.file.size === 0 ? (task.state === 'completed' ? 100 : 0) : Math.round(taskLoadedBytes(task) / task.file.size * 100);
+    fill.style.width = `${Math.max(0, Math.min(100, task.state === 'completed' ? 100 : percent))}%`;
+    line.appendChild(fill);
+
+    const meta = document.createElement('div');
+    meta.className = 'transfer-meta';
+    const left = document.createElement('span');
+    left.textContent = `${formatBytes(taskLoadedBytes(task))} / ${formatBytes(task.file.size)} · ${percent}%`;
+    const right = document.createElement('span');
+    if (task.state === 'uploading' && task.speedBps > 0) {
+      const remaining = Math.max(0, task.file.size - taskLoadedBytes(task));
+      right.textContent = `${formatBytes(task.speedBps)}/s · ${formatDuration(remaining / task.speedBps)}`;
+    } else if (task.state === 'failed') right.textContent = task.error || 'Retry available';
+    else if (task.state === 'completed') right.textContent = 'Saved to this phone';
+    else if (task.state === 'paused') right.textContent = 'Waiting to resume';
+    else right.textContent = task.state === 'pending' ? 'In queue' : 'Preparing transfer';
+    meta.append(left, right);
+
+    const controls = document.createElement('div');
+    controls.className = 'transfer-controls';
+    if (task.state === 'uploading' || task.state === 'starting') {
+      const pause = document.createElement('button');
+      pause.className = 'transfer-control';
+      pause.type = 'button';
+      pause.innerHTML = `${svgIcon('pause')} Pause`;
+      pause.addEventListener('click', () => pauseTask(task));
+      controls.appendChild(pause);
+    } else if (task.state === 'paused') {
+      const resume = document.createElement('button');
+      resume.className = 'transfer-control';
+      resume.type = 'button';
+      resume.innerHTML = `${svgIcon('play')} Resume`;
+      resume.addEventListener('click', () => resumeTask(task));
+      controls.appendChild(resume);
+    } else if (task.state === 'failed') {
+      const retry = document.createElement('button');
+      retry.className = 'transfer-control';
+      retry.type = 'button';
+      retry.innerHTML = `${svgIcon('refresh')} Retry`;
+      retry.addEventListener('click', () => retryTask(task));
+      controls.appendChild(retry);
+    }
+    if (!['completed', 'cancelled'].includes(task.state)) {
+      const cancel = document.createElement('button');
+      cancel.className = 'transfer-control danger';
+      cancel.type = 'button';
+      cancel.innerHTML = `${svgIcon('close')} Cancel`;
+      cancel.addEventListener('click', () => cancelTask(task));
+      controls.appendChild(cancel);
+    }
+    row.append(top, line, meta);
+    if (controls.childElementCount) row.appendChild(controls);
+    queue.appendChild(row);
+  }
+}
+
+function waitIfPaused(task) {
+  if (!task.paused || task.cancelled) return Promise.resolve();
+  return new Promise((resolve) => task.pauseResolvers.push(resolve));
+}
+
+function wakeTask(task) {
+  for (const resolve of task.pauseResolvers.splice(0)) resolve();
+}
+
+function pauseTask(task) {
+  if (task.cancelled || task.state === 'completed') return;
+  task.paused = true;
+  task.state = 'paused';
+  renderTransferQueue();
+}
+
+function resumeTask(task) {
+  if (!task.paused || task.cancelled) return;
+  task.paused = false;
+  task.state = 'uploading';
+  wakeTask(task);
+  renderTransferQueue();
+}
+
+async function cancelTask(task) {
+  if (task.state === 'completed' || task.state === 'cancelled') return;
+  task.cancelled = true;
+  task.paused = false;
+  wakeTask(task);
+  for (const xhr of task.activeXhrs) xhr.abort();
+  if (task.transferId) await api(`/api/transfers/${encodeURIComponent(task.transferId)}`, { method: 'DELETE' }).catch(() => {});
+  task.state = 'cancelled';
+  renderTransferQueue();
+  showToast(`Cancelled ${task.file.name}`);
+}
+
+function retryTask(task) {
+  if (task.state !== 'failed') return;
+  task.cancelled = false;
+  task.paused = false;
+  task.state = 'pending';
+  task.error = '';
+  task.speedBps = 0;
+  task.sampleAt = performance.now();
+  task.sampleBytes = task.doneBytes;
+  renderTransferQueue();
+  scheduleQueue();
+}
+
+function uploadChunk(task, index, blob) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    task.activeXhrs.add(xhr);
+    task.inflightBytes.set(index, 0);
+    xhr.open('PUT', `/api/transfers/${encodeURIComponent(task.transferId)}/chunks/${index}`, true);
+    xhr.setRequestHeader('Authorization', `Bearer ${sessionToken}`);
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.upload.addEventListener('progress', (event) => {
+      if (event.lengthComputable) {
+        task.inflightBytes.set(index, event.loaded);
+        sampleTaskSpeed(task);
+        renderTransferQueue();
+      }
+    });
+    xhr.addEventListener('load', () => {
+      task.activeXhrs.delete(xhr);
+      task.inflightBytes.delete(index);
+      let payload = {};
+      try { payload = JSON.parse(xhr.responseText || '{}'); } catch {}
+      if (xhr.status >= 200 && xhr.status < 300) resolve(payload);
+      else reject(new Error(payload.error || `Chunk upload failed (${xhr.status}).`));
+    });
+    xhr.addEventListener('error', () => {
+      task.activeXhrs.delete(xhr);
+      task.inflightBytes.delete(index);
+      reject(new Error('Network interrupted. Retry this transfer to continue.'));
+    });
+    xhr.addEventListener('abort', () => {
+      task.activeXhrs.delete(xhr);
+      task.inflightBytes.delete(index);
+      reject(new Error('Transfer cancelled.'));
+    });
+    xhr.send(blob);
+  });
+}
+
+async function uploadChunkWithRetry(task, index, blob) {
+  let lastError;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    if (task.cancelled) throw new Error('Transfer cancelled.');
+    await waitIfPaused(task);
+    if (task.cancelled) throw new Error('Transfer cancelled.');
+    try {
+      await uploadChunk(task, index, blob);
+      return;
+    } catch (error) {
+      lastError = error;
+      if (task.cancelled) throw error;
+      if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 350 * (attempt + 1)));
+    }
+  }
+  throw lastError || new Error('Chunk upload failed.');
+}
+
+function matchesPendingTransfer(transfer, file, relativePath) {
+  return transfer.originalName === file.name
+    && (transfer.relativePath || transfer.originalName) === relativePath
+    && Number(transfer.size) === Number(file.size)
+    && Number(transfer.lastModified || 0) === Number(file.lastModified || 0);
+}
+
+async function prepareTransfer(task) {
+  if (task.transferId) {
+    try {
+      const existing = await api(`/api/transfers/${encodeURIComponent(task.transferId)}`);
+      task.doneChunks = new Set(existing.transfer.uploadedChunks || []);
+      task.chunkSize = existing.transfer.chunkSize;
+      return existing.transfer;
+    } catch (error) {
+      if (!/not found/i.test(error.message)) throw error;
+      task.transferId = null;
+    }
+  }
+
+  const match = allTransfers.find((transfer) => !claimedTransferIds.has(transfer.id)
+    && matchesPendingTransfer(transfer, task.file, task.relativePath));
+  if (match) {
+    task.transferId = match.id;
+    claimedTransferIds.add(match.id);
+    const existing = await api(`/api/transfers/${encodeURIComponent(match.id)}`);
+    task.doneChunks = new Set(existing.transfer.uploadedChunks || []);
+    task.chunkSize = existing.transfer.chunkSize;
+    return existing.transfer;
+  }
+  const created = await api('/api/transfers', {
+    method: 'POST',
+    body: JSON.stringify({
+      name: task.file.name,
+      relativePath: task.relativePath,
+      size: task.file.size,
+      mimeType: task.file.type || 'application/octet-stream',
+      lastModified: task.file.lastModified || 0,
+    }),
+  });
+  task.transferId = created.transfer.id;
+  task.chunkSize = created.transfer.chunkSize;
+  task.doneChunks = new Set();
+  return created.transfer;
+}
+
+async function runTask(task) {
+  task.state = 'starting';
+  task.error = '';
+  task.startedAt = performance.now();
+  task.sampleAt = task.startedAt;
+  task.sampleBytes = task.doneBytes;
+  renderTransferQueue();
+  try {
+    const transfer = await prepareTransfer(task);
+    task.totalChunks = transfer.totalChunks;
+    task.doneBytes = Array.from(task.doneChunks).reduce((sum, index) => sum + Math.min(task.chunkSize, task.file.size - index * task.chunkSize), 0);
+    task.state = task.paused ? 'paused' : 'uploading';
+    renderTransferQueue();
+    let cursor = 0;
+    const missing = Array.from({ length: task.totalChunks }, (_, index) => index).filter((index) => !task.doneChunks.has(index));
+    const worker = async () => {
+      while (cursor < missing.length) {
+        await waitIfPaused(task);
+        if (task.cancelled) throw new Error('Transfer cancelled.');
+        const index = missing[cursor++];
+        const start = index * task.chunkSize;
+        const end = Math.min(task.file.size, start + task.chunkSize);
+        const blob = task.file.slice(start, end);
+        await uploadChunkWithRetry(task, index, blob);
+        if (!task.cancelled) {
+          task.doneChunks.add(index);
+          task.doneBytes += blob.size;
+          task.inflightBytes.delete(index);
+          renderTransferQueue();
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(3, Math.max(1, missing.length)) }, () => worker()));
+    await waitIfPaused(task);
+    if (task.cancelled) throw new Error('Transfer cancelled.');
+    await api(`/api/transfers/${encodeURIComponent(task.transferId)}/complete`, { method: 'POST' });
+    task.state = 'completed';
+    task.doneBytes = task.file.size;
+    task.inflightBytes.clear();
+    renderTransferQueue();
+    await refreshData().catch(() => {});
+  } catch (error) {
+    for (const xhr of task.activeXhrs) xhr.abort();
+    task.inflightBytes.clear();
+    if (task.cancelled) {
+      if (task.transferId) await api(`/api/transfers/${encodeURIComponent(task.transferId)}`, { method: 'DELETE' }).catch(() => {});
+      task.state = 'cancelled';
+    } else {
+      task.state = 'failed';
+      task.error = error.message || 'Transfer failed';
+    }
+    renderTransferQueue();
+    if (!task.cancelled) showToast(`${task.file.name}: ${task.error}`);
+  }
+}
+
+async function scheduleQueue() {
+  if (queueRunning) return;
+  queueRunning = true;
+  const worker = async () => {
+    while (true) {
+      const task = transferTasks.find((item) => item.state === 'pending');
+      if (!task) return;
+      await runTask(task);
+    }
+  };
+  try { await Promise.all([worker(), worker()]); }
+  finally {
+    queueRunning = false;
+    if (transferTasks.some((task) => task.state === 'pending')) scheduleQueue();
+  }
+}
+
+function uploadFiles(fileList) {
+  const uploads = Array.from(fileList || []).map((entry) => {
+    if (entry && typeof File !== 'undefined' && entry.file instanceof File && typeof entry.relativePath === 'string') return entry;
+    return { file: entry, relativePath: entry?.webkitRelativePath || entry?.name || 'file' };
+  });
+  if (!uploads.length) return;
+  if (uploads.length > 250) {
+    showToast('Choose up to 250 files at a time.');
+    return;
+  }
+  const maxFileBytes = sessionInfo?.maxFileBytes;
+  const tooLarge = Number.isFinite(maxFileBytes)
+    ? uploads.find(({ file }) => file.size > maxFileBytes)
+    : null;
+  if (tooLarge) {
+    showToast(`${tooLarge.file.name} exceeds the ${formatBytes(maxFileBytes)} per-file limit.`);
+    return;
+  }
+  for (const { file, relativePath } of uploads) {
+    transferTasks.push({
+      id: createId(), file, relativePath,
+      state: 'pending', paused: false, cancelled: false,
+      transferId: null, chunkSize: sessionInfo?.chunkSize || 4 * 1024 * 1024,
+      totalChunks: 0, doneChunks: new Set(), doneBytes: 0,
+      inflightBytes: new Map(), activeXhrs: new Set(), pauseResolvers: [],
+      speedBps: 0, sampleAt: performance.now(), sampleBytes: 0, error: '',
+    });
+  }
+  renderTransferQueue();
+  scheduleQueue();
+  fileInput.value = '';
+  folderInput.value = '';
+}
+
+async function collectDirectoryFiles(directoryHandle, relativeRoot, output) {
+  for await (const entry of directoryHandle.values()) {
+    if (entry.kind === 'file') {
+      const file = await entry.getFile();
+      output.push({ file, relativePath: `${relativeRoot}/${entry.name}` });
+    } else if (entry.kind === 'directory') {
+      await collectDirectoryFiles(entry, `${relativeRoot}/${entry.name}`, output);
+    }
+  }
+}
+
+async function chooseFolder() {
+  // File System Access API is the cleanest native directory picker where a
+  // secure-context browser provides it. LAN HTTP usually falls through to
+  // the directory input below.
+  if (window.isSecureContext && typeof window.showDirectoryPicker === 'function') {
+    try {
+      const directory = await window.showDirectoryPicker({ mode: 'read' });
+      const uploads = [];
+      await collectDirectoryFiles(directory, directory.name, uploads);
+      if (!uploads.length) return showToast('That folder does not contain any files.');
+      uploadFiles(uploads);
+      return;
+    } catch (error) {
+      if (error?.name === 'AbortError') return;
+      showToast(`Folder picker unavailable: ${error.message || 'use the browser folder picker instead'}`);
+      return;
+    }
+  }
+  if (!('webkitdirectory' in folderInput)) {
+    showToast('This browser does not provide a folder picker. Open the pairing link in an up-to-date Chrome or Firefox browser.');
+    return;
+  }
+  folderInput.click();
+}
+
+function handleFolderSelection(fileList) {
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+  // Some Android browser/file-picker combinations ignore webkitdirectory and
+  // return a flat file selection. Do not silently discard the folder paths.
+  if (files.some((file) => !file.webkitRelativePath)) {
+    folderInput.value = '';
+    showToast('This browser opened a file picker, not a folder picker. Try the latest Chrome or Firefox for Android. Nothing was uploaded.');
+    return;
+  }
+  uploadFiles(files);
+}
+
+async function shareClipboard(event) {
+  event.preventDefault();
+  const input = $('#clipboardInput');
+  const text = input.value;
+  if (!text.trim()) return showToast('Paste some text before sharing.');
+  const button = $('#shareClipboardButton');
+  button.disabled = true;
+  try {
+    const result = await api('/api/clipboard', {
+      method: 'POST',
+      body: JSON.stringify({ text, deviceId, deviceName }),
+    });
+    sharedClipboard = result.clipboard;
+    renderClipboard();
+    input.value = '';
+    $('#clipboardCharacters').textContent = '0 / 12,000';
+    showToast('Shared with connected devices');
+  } catch (error) { showToast(error.message); }
+  finally { button.disabled = false; }
+}
+
+async function boot() {
+  if (!sessionToken) return showPairGate();
+  try {
+    await refreshData();
+    $('#pairGate').hidden = true;
+    $('#deviceNameInput').value = deviceName;
+    updateHostStatus('online', 'Connected');
+    connectEventStream();
+    await sendPresence();
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
+    heartbeatTimer = setInterval(() => sendPresence().catch(() => {}), 15000);
+  } catch (error) {
+    updateHostStatus('error', 'Pair device');
+    if (/not paired|session key|401/i.test(error.message)) {
+      localStorage.removeItem(tokenStorageKey);
+      sessionToken = '';
+      showPairGate();
+    } else showToast(error.message);
+  }
+}
+
+$('#pairForm').addEventListener('submit', (event) => {
+  event.preventDefault();
+  acceptPairingKey($('#pairKeyInput').value);
+});
+$('#copyConnectButton').addEventListener('click', () => copyText(pairedUrl()));
+$('#refreshButton').addEventListener('click', () => refreshData().then(() => { updateHostStatus('online', 'Connected'); showToast('Session refreshed'); }).catch((error) => showToast(error.message)));
+$('#fileSearch').addEventListener('input', renderFiles);
+$('#clipboardForm').addEventListener('submit', shareClipboard);
+$('#clipboardInput').addEventListener('input', (event) => { $('#clipboardCharacters').textContent = `${event.target.value.length.toLocaleString()} / 12,000`; });
+$('#deviceNameForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const value = $('#deviceNameInput').value.trim();
+  if (!value) return showToast('Enter a device name first.');
+  deviceName = [...value].slice(0, 36).join('');
+  localStorage.setItem(deviceNameStorageKey, deviceName);
+  try { await sendPresence(); showToast('Device name updated'); }
+  catch (error) { showToast(error.message); }
+});
+$('#clearCompletedButton').addEventListener('click', () => {
+  for (let index = transferTasks.length - 1; index >= 0; index -= 1) {
+    if (['completed', 'cancelled'].includes(transferTasks[index].state)) transferTasks.splice(index, 1);
+  }
+  renderTransferQueue();
+});
+$('#resumeExistingButton').addEventListener('click', () => fileInput.click());
+$('#closePreview').addEventListener('click', () => $('#previewDialog').close());
+$('#previewDialog').addEventListener('close', () => { $('#previewBody').replaceChildren(); currentPreviewUrl = null; });
+$('#browseFilesButton').addEventListener('click', (event) => { event.stopPropagation(); fileInput.click(); });
+$('#browseFolderButton').addEventListener('click', (event) => { event.stopPropagation(); chooseFolder(); });
+dropzone.addEventListener('click', (event) => { if (!event.target.closest('button')) fileInput.click(); });
+fileInput.addEventListener('change', () => uploadFiles(fileInput.files));
+folderInput.addEventListener('change', () => handleFolderSelection(folderInput.files));
+if (!('webkitdirectory' in folderInput) && !(window.isSecureContext && typeof window.showDirectoryPicker === 'function')) {
+  $('#folderPickerNote').textContent = 'This browser does not provide folder selection. Open PocketBeam in an up-to-date Chrome or Firefox browser; file selection will continue to work here.';
+}
+for (const eventName of ['dragenter', 'dragover']) dropzone.addEventListener(eventName, (event) => { event.preventDefault(); dropzone.classList.add('dragging'); });
+for (const eventName of ['dragleave', 'drop']) dropzone.addEventListener(eventName, (event) => { event.preventDefault(); dropzone.classList.remove('dragging'); });
+dropzone.addEventListener('drop', (event) => uploadFiles(event.dataTransfer?.files));
+
+if ('serviceWorker' in navigator && (location.hostname === '127.0.0.1' || location.hostname === 'localhost' || location.protocol === 'https:')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}
+
+boot();
