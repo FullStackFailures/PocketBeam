@@ -134,8 +134,8 @@ Application updates do not intentionally delete the library. Keep a separate bac
 After the host starts:
 
 1. The host opens PocketBeam in its own browser.
-2. Select **Show QR code** in the pairing card.
-3. On another device, scan the QR code with its camera and open the detected link.
+2. The pairing QR is displayed automatically in the pairing card as soon as the host session loads.
+3. On another device, scan the QR code with its camera and open the detected link. The QR is generated locally and is unique to the current host session.
 4. The connected browser is paired for the current host session. You can now upload, download, preview and share text.
 
 You can also use **Copy link** and send the link privately. The link contains the current session key. Anyone who has it can access the library, so share it only with people you trust.
