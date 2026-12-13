@@ -48,9 +48,34 @@ if [[ ! "$NODE_MAJOR" =~ ^[0-9]+$ ]] || (( NODE_MAJOR < 20 )); then
     mkdir -p "$CACHE_ROOT"
     ARCHIVE="node-$NODE_VERSION-$PLATFORM-$ARCH.tar.xz"
     TEMP_ARCHIVE="$CACHE_ROOT/$ARCHIVE"
-    curl -fL --retry 2 --connect-timeout 15 "https://nodejs.org/dist/$NODE_VERSION/$ARCHIVE" -o "$TEMP_ARCHIVE"
+    CHECKSUMS_FILE="$CACHE_ROOT/SHASUMS256-$NODE_VERSION.txt"
+    RELEASE_URL="https://nodejs.org/dist/$NODE_VERSION"
+    curl -fL --retry 2 --connect-timeout 15 "$RELEASE_URL/$ARCHIVE" -o "$TEMP_ARCHIVE"
+    curl -fsSL --retry 2 --connect-timeout 15 "$RELEASE_URL/SHASUMS256.txt" -o "$CHECKSUMS_FILE"
+
+    EXPECTED_SHA="$(awk -v filename="$ARCHIVE" '$2 == filename { print $1 }' "$CHECKSUMS_FILE")"
+    if [[ -z "$EXPECTED_SHA" ]]; then
+      rm -f "$TEMP_ARCHIVE" "$CHECKSUMS_FILE"
+      echo "Could not find a published checksum for the Node.js archive."
+      exit 1
+    fi
+    if command -v sha256sum >/dev/null 2>&1; then
+      ACTUAL_SHA="$(sha256sum "$TEMP_ARCHIVE" | awk '{print $1}')"
+    elif command -v shasum >/dev/null 2>&1; then
+      ACTUAL_SHA="$(shasum -a 256 "$TEMP_ARCHIVE" | awk '{print $1}')"
+    else
+      rm -f "$TEMP_ARCHIVE" "$CHECKSUMS_FILE"
+      echo "A SHA-256 utility is required to verify the Node.js download."
+      exit 1
+    fi
+    if [[ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]]; then
+      rm -f "$TEMP_ARCHIVE" "$CHECKSUMS_FILE"
+      echo "Node.js download checksum did not match. The archive was not extracted."
+      exit 1
+    fi
+
     tar -xJf "$TEMP_ARCHIVE" -C "$CACHE_ROOT"
-    rm -f "$TEMP_ARCHIVE"
+    rm -f "$TEMP_ARCHIVE" "$CHECKSUMS_FILE"
     EXTRACTED_DIR="$CACHE_ROOT/node-$NODE_VERSION-$PLATFORM-$ARCH"
     if [[ -d "$EXTRACTED_DIR" ]]; then
       RUNTIME_DIR="$EXTRACTED_DIR"
