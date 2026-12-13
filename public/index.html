@@ -43,10 +43,9 @@
         </div>
         <div class="pairing-link-row"><span id="connectUrl">Waiting for session…</span><button id="copyConnectButton" type="button" class="copy-link-button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg><span>Copy link</span></button></div>
         <div class="pairing-actions">
-          <button id="showQrButton" type="button" class="button button-secondary button-small" aria-expanded="false" aria-controls="pairQrPanel">Show QR code</button>
-          <span>Scan with your phone camera to connect.</span>
+          <span><strong>Scan to connect</strong> · This private QR is generated locally for the current session.</span>
         </div>
-        <div class="pairing-qr-panel" id="pairQrPanel" hidden>
+        <div class="pairing-qr-panel" id="pairQrPanel">
           <div class="pairing-qr" id="pairQr" aria-label="PocketBeam device pairing QR code"></div>
           <p>Keep both devices on the same Wi-Fi or hotspot. Only share this link with people you trust.</p>
         </div>

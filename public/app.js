@@ -187,7 +187,7 @@ function renderPairQr() {
 
 function updateConnectionUI() {
   $('#connectUrl').textContent = pairedUrl();
-  if (!$('#pairQrPanel').hidden) renderPairQr();
+  renderPairQr();
   const addresses = sessionInfo?.localAddresses || [];
   $('#networkHint').textContent = addresses[0]?.address ? `Wi-Fi · ${addresses[0].address}` : 'Same Wi-Fi or hotspot';
   $('#fileLimit').textContent = Number.isFinite(sessionInfo?.maxFileBytes)
@@ -988,13 +988,6 @@ $('#pairForm').addEventListener('submit', (event) => {
   acceptPairingKey($('#pairKeyInput').value);
 });
 $('#copyConnectButton').addEventListener('click', () => copyText(pairedUrl()));
-$('#showQrButton').addEventListener('click', () => {
-  const panel = $('#pairQrPanel');
-  panel.hidden = !panel.hidden;
-  $('#showQrButton').setAttribute('aria-expanded', String(!panel.hidden));
-  $('#showQrButton').textContent = panel.hidden ? 'Show QR code' : 'Hide QR code';
-  if (!panel.hidden) renderPairQr();
-});
 $('#refreshButton').addEventListener('click', () => refreshData().then(() => { updateHostStatus('online', 'Connected'); showToast('Session refreshed'); }).catch((error) => showToast(error.message)));
 $('#fileSearch').addEventListener('input', renderFiles);
 $('#clipboardForm').addEventListener('submit', shareClipboard);
