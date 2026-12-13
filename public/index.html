@@ -7,7 +7,7 @@
   <meta name="description" content="Move files, folders and text between your devices on a trusted local network. No accounts, cloud storage or subscriptions.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>PocketBeam — Move files between your devices</title>
+  <title>PocketBeam — Local file transfer</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/styles.css">
@@ -17,11 +17,11 @@
   <header class="topbar">
     <a class="brand" href="/" aria-label="PocketBeam home">
       <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M7 8.5h18v15H7z"/><path d="M11 12.5h10M11 16h7M11 19.5h10"/><path d="M16 4.5v4M16 23.5v4"/></svg></span>
-      <span class="brand-copy"><strong>PocketBeam</strong><small>LOCAL TRANSFER</small></span>
-      <span class="version-chip">3.0</span>
+      <span class="brand-copy"><strong>PocketBeam</strong><small>FILE TRANSFER</small></span>
+      <span class="version-chip">3.0.1</span>
     </a>
     <div class="topbar-right">
-      <span class="connection-status" id="hostStatus"><i></i><span>Connecting</span></span>
+      <span class="connection-status" id="hostStatus"><i></i><span>Starting…</span></span>
       <button class="icon-button" id="refreshButton" type="button" aria-label="Refresh session" title="Refresh session">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.8 9a7 7 0 0 1 11.7-2L20 12M4 12l2.4 4.9a7 7 0 0 0 11.8-1.7"/></svg>
       </button>
@@ -31,15 +31,15 @@
   <main id="mainContent" class="page-shell">
     <section class="page-heading">
       <div>
-        <p class="eyebrow"><span class="eyebrow-dot"></span> PRIVATE NETWORK · NO CLOUD</p>
+        <p class="eyebrow"><span class="eyebrow-dot"></span> LOCAL NETWORK TRANSFER</p>
         <h1>Move files between<br class="desktop-break"> your devices.</h1>
-        <p class="page-subtitle">Start PocketBeam on one device, then open its pairing link on another device connected to the same Wi-Fi or hotspot. Your files stay on the host.</p>
+        <p class="page-subtitle">Start PocketBeam on one device. Open its link on another device on the same Wi-Fi or hotspot. Files stay on the host.</p>
       </div>
       <div class="pairing-card">
         <div class="pairing-card-top">
           <span class="pairing-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12a4 4 0 0 1 4-4h4a4 4 0 1 1 0 8h-4"/><path d="M16 12a4 4 0 0 1-4 4H8a4 4 0 1 1 0-8h4"/></svg></span>
-          <div><strong>Connect another device</strong><small id="networkHint">Same Wi-Fi or hotspot</small></div>
-          <span class="secure-label"><i></i> LOCAL</span>
+          <div><strong>Pair a device</strong><small id="networkHint">Same Wi-Fi or hotspot</small></div>
+          <span class="secure-label"><i></i> LOCAL SESSION</span>
         </div>
         <div class="pairing-link-row"><span id="connectUrl">Waiting for session…</span><button id="copyConnectButton" type="button" class="copy-link-button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg><span>Copy link</span></button></div>
         <div class="pairing-actions">
@@ -47,35 +47,35 @@
         </div>
         <div class="pairing-qr-panel" id="pairQrPanel">
           <div class="pairing-qr" id="pairQr" aria-label="PocketBeam device pairing QR code"></div>
-          <p>Keep both devices on the same Wi-Fi or hotspot. Only share this link with people you trust.</p>
+          <p>Scan with your camera to open this session on another device. Keep the QR private.</p>
         </div>
-        <p class="pairing-foot">The pairing link gives access to this PocketBeam session. Anyone with the link can view, upload and delete shared files.</p>
+        <p class="pairing-foot">Anyone with this link can view, upload and delete shared files. Share it only with people you trust.</p>
       </div>
     </section>
 
     <section class="stats-row" aria-label="PocketBeam session overview">
-      <article class="stat-card"><span class="stat-icon stat-icon-blue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><path d="M8 9h8M8 13h5"/></svg></span><span class="stat-copy"><small>FILES STORED</small><strong id="fileCount">—</strong></span><span class="stat-note">On the host</span></article>
-      <article class="stat-card"><span class="stat-icon stat-icon-cyan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M5 8l7-5 7 5M5 16l7 5 7-5"/></svg></span><span class="stat-copy"><small>STORAGE USED</small><strong id="storageUsed">—</strong></span><span class="stat-note">Shared files</span></article>
-      <article class="stat-card"><span class="stat-icon stat-icon-green"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 5.5a3 3 0 0 1 0 5.8M17 14a5 5 0 0 1 3.5 5"/></svg></span><span class="stat-copy"><small>CONNECTED DEVICES</small><strong id="deviceCount">0</strong></span><span class="stat-note">Active browsers</span></article>
+      <article class="stat-card"><span class="stat-icon stat-icon-blue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><path d="M8 9h8M8 13h5"/></svg></span><span class="stat-copy"><small>Files</small><strong id="fileCount">—</strong></span><span class="stat-note">On the host</span></article>
+      <article class="stat-card"><span class="stat-icon stat-icon-cyan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M5 8l7-5 7 5M5 16l7 5 7-5"/></svg></span><span class="stat-copy"><small>Storage used</small><strong id="storageUsed">—</strong></span><span class="stat-note">Shared files</span></article>
+      <article class="stat-card"><span class="stat-icon stat-icon-green"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 5.5a3 3 0 0 1 0 5.8M17 14a5 5 0 0 1 3.5 5"/></svg></span><span class="stat-copy"><small>Devices online</small><strong id="deviceCount">0</strong></span><span class="stat-note">Active browsers</span></article>
     </section>
 
     <div class="workspace-grid">
       <div class="main-column">
         <section class="surface upload-card" id="transferSection" aria-labelledby="uploadTitle">
           <div class="section-heading">
-            <div><p class="section-label">SEND</p><h2 id="uploadTitle">Add files to PocketBeam</h2><p class="section-description">Choose individual files or a folder. Uploads are stored on the device hosting PocketBeam.</p></div>
+            <div><p class="section-label">SEND FILES</p><h2 id="uploadTitle">Add files to the library</h2><p class="section-description">Files are saved on this host and can be downloaded from connected devices.</p></div>
             <span class="limit-chip" id="fileLimit">Limited by available storage</span>
           </div>
           <div class="drop-area" id="dropzone" aria-describedby="uploadDropHint">
             <input id="fileInput" type="file" multiple hidden>
             <input id="folderInput" type="file" webkitdirectory directory multiple hidden>
             <span class="drop-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></span>
-            <div class="drop-copy" id="uploadDropHint"><strong>Drop files here</strong><span>or browse from this device</span></div>
+            <div class="drop-copy" id="uploadDropHint"><strong>Drop files to upload</strong><span>or choose them from this device</span></div>
             <span class="drop-divider">OR</span>
             <div class="drop-actions"><button id="browseFilesButton" class="button button-primary" type="button">Choose files</button><button id="browseFolderButton" class="button button-secondary" type="button">Choose folder</button></div>
-            <p class="folder-picker-note" id="folderPickerNote">Folder selection depends on browser support. Files and folders use separate pickers.</p>
+            <p class="folder-picker-note" id="folderPickerNote">Some browsers cannot select folders. You can always choose individual files.</p>
           </div>
-          <div class="upload-hints"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg> Chunked & resumable</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M5 8l7-5 7 5M5 16l7 5 7-5"/></svg> Up to 3 chunks at once</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 7v5c0 5 3.8 8 9 9 5.2-1 9-4 9-9V7z"/><path d="m9 12 2 2 4-4"/></svg> Stored on the host</span></div>
+          <div class="upload-hints"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg> Uploads can resume after interruptions</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M5 8l7-5 7 5M5 16l7 5 7-5"/></svg> Three upload chunks in parallel</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 7v5c0 5 3.8 8 9 9 5.2-1 9-4 9-9V7z"/><path d="m9 12 2 2 4-4"/></svg> Saved on this host</span></div>
           <div class="transfer-queue-wrap" id="transferQueueWrap" hidden>
             <div class="queue-heading"><div><p class="section-label">TRANSFER QUEUE</p><strong id="queueSummary">0 transfers</strong></div><button type="button" class="text-button" id="clearCompletedButton">Clear completed</button></div>
             <div id="transferQueue" class="transfer-queue" aria-live="polite"></div>
@@ -89,7 +89,7 @@
 
         <section class="surface files-card" id="filesSection" aria-labelledby="filesTitle">
           <div class="section-heading files-heading">
-            <div><p class="section-label">LIBRARY</p><h2 id="filesTitle">Files stored here <span id="fileCountBubble" class="count-badge">0</span></h2><p class="section-description">Preview, download or remove shared files.</p></div>
+            <div><p class="section-label">YOUR LIBRARY</p><h2 id="filesTitle">Shared files <span id="fileCountBubble" class="count-badge">0</span></h2><p class="section-description">Preview, download or delete files on this host.</p></div>
             <label class="search-field"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><input type="search" id="fileSearch" placeholder="Search files" autocomplete="off" aria-label="Search files"></label>
           </div>
           <div id="fileList" class="file-list"><div class="empty-state"><span class="empty-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h9l5 5v11H5z"/><path d="M14 4v5h5M8 14h8M8 17h5"/></svg></span><strong>No files yet</strong><span>Files sent from your other devices will appear here.</span></div></div>
@@ -98,49 +98,49 @@
 
       <aside class="side-column">
         <section class="surface devices-card" id="devicesSection" aria-labelledby="devicesTitle">
-          <div class="section-heading compact-heading"><div><p class="section-label">LIVE SESSION</p><h2 id="devicesTitle">Connected devices <span class="count-badge" id="deviceCountBadge">0</span></h2></div><span class="live-indicator"><i></i> LIVE</span></div>
-          <p class="section-description">Browsers currently open in this PocketBeam session.</p>
+          <div class="section-heading compact-heading"><div><p class="section-label">NETWORK</p><h2 id="devicesTitle">Connected devices <span class="count-badge" id="deviceCountBadge">0</span></h2></div><span class="live-indicator"><i></i> LIVE</span></div>
+          <p class="section-description">Devices with this PocketBeam session open.</p>
           <div id="deviceList" class="device-list"><div class="device-empty">Waiting for another device to connect.</div></div>
           <form id="deviceNameForm" class="device-name-form">
-            <label for="deviceNameInput">This device appears as</label>
+            <label for="deviceNameInput">Device name</label>
             <div class="inline-field"><input id="deviceNameInput" type="text" maxlength="36" autocomplete="off"><button type="submit" class="button button-secondary button-small">Save</button></div>
           </form>
         </section>
 
         <section class="surface clipboard-card" id="clipboardSection" aria-labelledby="clipboardTitle">
-          <div class="section-heading compact-heading"><div><p class="section-label">LIVE TEXT SYNC</p><h2 id="clipboardTitle">Shared clipboard</h2></div><span class="clipboard-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5h6a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1ZM8.5 10h7M8.5 13.5h7M8.5 17h4"/></svg></span></div>
-          <p class="section-description">Share a link, code or snippet. It appears on every connected device instantly.</p>
+          <div class="section-heading compact-heading"><div><p class="section-label">SEND TEXT</p><h2 id="clipboardTitle">Shared clipboard</h2></div><span class="clipboard-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5h6a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1ZM8.5 10h7M8.5 13.5h7M8.5 17h4"/></svg></span></div>
+          <p class="section-description">Send a link, code or snippet to every connected device.</p>
           <form id="clipboardForm" class="clipboard-form">
-            <label for="clipboardInput">Text to share</label>
-            <textarea id="clipboardInput" rows="4" maxlength="12000" placeholder="Paste text, a link or a command…"></textarea>
-            <div class="clipboard-form-foot"><span id="clipboardCharacters">0 / 12,000</span><button type="submit" class="button button-primary" id="shareClipboardButton"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 5l7 7-7 7"/></svg> Share with devices</button></div>
+            <label for="clipboardInput">Text to send</label>
+            <textarea id="clipboardInput" rows="4" maxlength="12000" placeholder="Paste text, a link or a command"></textarea>
+            <div class="clipboard-form-foot"><span id="clipboardCharacters">0 / 12,000</span><button type="submit" class="button button-primary" id="shareClipboardButton"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 5l7 7-7 7"/></svg> Send text</button></div>
           </form>
-          <div class="clipboard-current" id="clipboardCurrent"><div class="clipboard-empty">Nothing shared yet. Your latest text will show here.</div></div>
+          <div class="clipboard-current" id="clipboardCurrent"><div class="clipboard-empty">No text has been shared in this session.</div></div>
           <details class="notes-details" id="notesDetails"><summary>Saved notes <span id="noteCount">0</span></summary><div id="noteList" class="note-list"><div class="note-empty">No saved notes.</div></div></details>
         </section>
 
         <section class="surface security-card">
           <span class="security-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 7v5c0 5 3.8 8 9 9 5.2-1 9-4 9-9V7z"/><path d="m9 12 2 2 4-4"/></svg></span>
-          <div><strong>Private by design</strong><p>Files stay on your host device. PocketBeam has no cloud account or telemetry. Local-network HTTP is not encrypted, so use a trusted private network and never port-forward it.</p></div>
+          <div><strong>Files stay on this device</strong><p>PocketBeam does not upload your files. Local HTTP traffic is not encrypted, so use a trusted Wi-Fi network or hotspot. Never expose this port to the internet.</p></div>
         </section>
         <section class="surface platform-note">
           <p class="section-label">IPHONE &amp; IPAD</p>
-          <h2>Connect with Safari</h2>
-          <p>Open the pairing link in Safari to send files from Photos or Files and download items from the host. iPhone and iPad work as connected devices; run the PocketBeam host on Windows, Linux or Android.</p>
+          <h2>Use Safari to connect</h2>
+          <p>Open the pairing link in Safari. Choose photos or documents to send, then save downloads to the Files app. Run the host on Windows, Linux, macOS or Android.</p>
         </section>
       </aside>
     </div>
 
-    <footer class="page-footer"><span>POCKETBEAM <b>3.0.0</b></span><span>Hosted by this device · <a href="/LICENSE">MIT License</a></span></footer>
+    <footer class="page-footer"><span>POCKETBEAM <b>3.0.1</b></span><span>Hosted by this device · <a href="/LICENSE">MIT License</a></span></footer>
   </main>
 
   <div class="pair-gate" id="pairGate" hidden role="dialog" aria-modal="true" aria-labelledby="pairGateTitle">
     <div class="gate-card surface">
       <span class="gate-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 8.5h18v15H7z"/><path d="M11 12.5h10M11 16h7M11 19.5h10"/></svg></span>
-      <p class="section-label">DEVICE PAIRING</p><h2 id="pairGateTitle">Join this PocketBeam.</h2>
-      <p>Open the pairing link from Termux or enter the session key printed below it.</p>
-      <form id="pairForm"><label for="pairKeyInput">Session key</label><input id="pairKeyInput" type="text" autocomplete="off" spellcheck="false" placeholder="Paste session key" required><button class="button button-primary" type="submit">Connect device</button></form>
-      <small>The key changes whenever the host restarts.</small>
+      <p class="section-label">DEVICE PAIRING</p><h2 id="pairGateTitle">Connect to PocketBeam</h2>
+      <p>Open the pairing link, or enter the session key shown in the host terminal.</p>
+      <form id="pairForm"><label for="pairKeyInput">Session key</label><input id="pairKeyInput" type="text" autocomplete="off" spellcheck="false" placeholder="Paste session key" required><button class="button button-primary" type="submit">Connect</button></form>
+      <small>The session key changes whenever the host restarts.</small>
     </div>
   </div>
 

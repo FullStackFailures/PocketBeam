@@ -59,5 +59,5 @@ test('the product keeps the browser file picker available when folder picking is
   const client = await fs.readFile(path.join(root, 'public', 'app.js'), 'utf8');
   assert.match(html, /id="fileInput" type="file" multiple/);
   assert.match(html, /id="folderInput" type="file" webkitdirectory directory multiple/);
-  assert.match(client, /Folder selection is not available in this browser/);
+  assert.match(client, /This browser can’t choose folders/);
 });

@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.1 — 2026-12-13
+
+- Reworked the interface with a clearer file-transfer layout, calmer light theme, stronger text contrast, and fewer decorative card treatments.
+- Simplified pairing, upload, library, device and clipboard copy; clarified the local-network HTTP security warning.
+- Tightened browser folder-picker fallback messages and the empty clipboard state.
+- Bumped the service-worker cache so installed PWAs receive the refreshed UI.
+
 ## 3.0.0 — 2026-12-13
 
 - Repositioned PocketBeam as a host-and-browser-client product for Windows, Linux, macOS, Android, iPhone and iPad.

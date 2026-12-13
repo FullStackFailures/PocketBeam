@@ -320,7 +320,7 @@ function renderClipboard() {
   if (!sharedClipboard?.text) {
     const empty = document.createElement('div');
     empty.className = 'clipboard-empty';
-    empty.textContent = 'Nothing shared yet. Your latest text will show here.';
+    empty.textContent = 'No text has been shared in this session.';
     current.appendChild(empty);
     return;
   }
@@ -922,7 +922,7 @@ async function chooseFolder() {
     }
   }
   if (!('webkitdirectory' in folderInput)) {
-    showToast('Folder selection is not available in this browser. Select files individually or use a desktop browser with folder-picker support.');
+    showToast('This browser can’t choose folders. Choose files individually, or try a desktop browser.');
     return;
   }
   folderInput.click();
@@ -935,7 +935,7 @@ function handleFolderSelection(fileList) {
   // return a flat file selection. Do not silently discard the folder paths.
   if (files.some((file) => !file.webkitRelativePath)) {
     folderInput.value = '';
-    showToast('This browser opened a file picker, not a folder picker. Nothing was uploaded. Select files individually or try a browser with folder-picker support.');
+    showToast('That was a file picker, not a folder picker. Nothing was uploaded. Choose files individually, or try a desktop browser.');
     return;
   }
   uploadFiles(files);
@@ -1016,7 +1016,7 @@ dropzone.addEventListener('click', (event) => { if (!event.target.closest('butto
 fileInput.addEventListener('change', () => uploadFiles(fileInput.files));
 folderInput.addEventListener('change', () => handleFolderSelection(folderInput.files));
 if (!('webkitdirectory' in folderInput) && !(window.isSecureContext && typeof window.showDirectoryPicker === 'function')) {
-  $('#folderPickerNote').textContent = 'Folder selection is not available in this browser. You can still select individual files; desktop Chromium browsers generally provide the widest folder-picker support.';
+  $('#folderPickerNote').textContent = 'This browser can’t choose folders. You can still select individual files.';
 }
 for (const eventName of ['dragenter', 'dragover']) dropzone.addEventListener(eventName, (event) => { event.preventDefault(); dropzone.classList.add('dragging'); });
 for (const eventName of ['dragleave', 'drop']) dropzone.addEventListener(eventName, (event) => { event.preventDefault(); dropzone.classList.remove('dragging'); });
