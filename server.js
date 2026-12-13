@@ -8,10 +8,10 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const { Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 
 const APP_NAME = 'PocketBeam';
-const VERSION = '2.1.0';
+const VERSION = '3.0.0';
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const DEFAULT_PORT = Number.parseInt(process.env.PORT || '8787', 10);
@@ -26,7 +26,38 @@ const MAX_FILE_BYTES = DEFAULT_MAX_MB > 0 ? DEFAULT_MAX_MB * 1024 * 1024 : Infin
 const DEFAULT_CHUNK_SIZE = 4 * 1024 * 1024;
 const DEFAULT_TRANSFER_TTL_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PRESENCE_TTL_MS = 45 * 1000;
-const DATA_DIR = path.resolve(process.env.POCKETBEAM_DATA_DIR || path.join(ROOT, 'data'));
+function directoryHasFiles(directory) {
+  try {
+    return fs.readdirSync(directory).some((name) => !name.startsWith('.'));
+  } catch {
+    return false;
+  }
+}
+
+function hasLegacyUserData() {
+  const legacy = path.join(ROOT, 'data');
+  return ['files', 'metadata', 'notes', 'transfers'].some((name) => directoryHasFiles(path.join(legacy, name)));
+}
+
+function getDefaultDataDir() {
+  if (process.env.POCKETBEAM_DATA_DIR) return path.resolve(process.env.POCKETBEAM_DATA_DIR);
+
+  // Keep libraries created by PocketBeam v1/v2 in place when upgrading.
+  if (hasLegacyUserData()) return path.join(ROOT, 'data');
+
+  if (process.platform === 'win32') {
+    return path.join(process.env.LOCALAPPDATA || os.homedir(), 'PocketBeam', 'data');
+  }
+  if (process.platform === 'darwin') {
+    return path.join(os.homedir(), 'Library', 'Application Support', 'PocketBeam', 'data');
+  }
+  if (process.env.TERMUX_VERSION && fs.existsSync(path.join(os.homedir(), 'storage', 'shared'))) {
+    return path.join(os.homedir(), 'storage', 'shared', 'PocketBeam', 'data');
+  }
+  return path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'pocketbeam', 'data');
+}
+
+const DATA_DIR = getDefaultDataDir();
 const FILES_DIR = path.join(DATA_DIR, 'files');
 const META_DIR = path.join(DATA_DIR, 'metadata');
 const NOTES_DIR = path.join(DATA_DIR, 'notes');
@@ -88,6 +119,27 @@ function safeRelativePath(input) {
 function safeDeviceName(input) {
   const name = String(input || 'Device').replace(/[\x00-\x1f\x7f<>]/g, '').trim();
   return [...(name || 'Device')].slice(0, 36).join('');
+}
+
+function openBrowser(url) {
+  let command;
+  let args;
+  if (process.platform === 'win32') {
+    command = 'cmd.exe';
+    args = ['/c', 'start', '', url];
+  } else if (process.platform === 'darwin') {
+    command = 'open';
+    args = [url];
+  } else {
+    command = 'xdg-open';
+    args = [url];
+  }
+
+  const child = spawn(command, args, { detached: true, stdio: 'ignore', windowsHide: true });
+  child.on('error', () => {
+    // Browser launch is a convenience; the local URL remains available in the terminal.
+  });
+  child.unref();
 }
 
 function safeMime(input) {
@@ -770,7 +822,7 @@ function createPocketBeamServer(options = {}) {
       if (res.headersSent || res.destroyed) return;
       const status = error.statusCode || 500;
       if (status >= 500) console.error(`[PocketBeam] ${error.stack || error.message || error}`);
-      return json(res, status, { error: status >= 500 ? 'PocketBeam hit an internal error. Check the Termux output.' : error.message });
+      return json(res, status, { error: status >= 500 ? 'PocketBeam hit an internal error. Check the PocketBeam launcher window or terminal.' : error.message });
     }
   }
 
@@ -827,7 +879,7 @@ async function main() {
     const shareUrl = primaryIp ? `http://${primaryIp}:${address.port}/#${instance.token}` : `http://YOUR-PHONE-IP:${address.port}/#${instance.token}`;
 
     console.log('\n┌────────────────────────────────────────────────────┐');
-    console.log('│  POCKETBEAM  •  PRIVATE LOCAL FILE BRIDGE  v2.1.0  │');
+    console.log(`│  POCKETBEAM  •  PRIVATE LOCAL FILE BRIDGE  v${VERSION}  │`);
     console.log('└────────────────────────────────────────────────────┘');
     console.log(`\n  Phone browser : ${localUrl}`);
     console.log(`  Pairing link  : ${shareUrl}`);
@@ -845,7 +897,11 @@ async function main() {
     }
     console.log('\n  Keep this Termux session open while transferring.');
     console.log('  Press Ctrl+C to stop. Existing files remain in the data folder.\n');
-    if (process.env.TERMUX_VERSION && process.env.POCKETBEAM_NO_OPEN !== '1') spawnSync('termux-open-url', [localUrl], { stdio: 'ignore' });
+    if (process.env.TERMUX_VERSION && process.env.POCKETBEAM_NO_OPEN !== '1') {
+      spawnSync('termux-open-url', [localUrl], { stdio: 'ignore' });
+    } else if (process.env.POCKETBEAM_AUTO_OPEN === '1' && process.env.POCKETBEAM_NO_OPEN !== '1') {
+      openBrowser(localUrl);
+    }
   } catch (error) {
     console.error(`[PocketBeam] Failed to start: ${error.message}`);
     if (error.code === 'EADDRINUSE') console.error(`Port ${instance.port} is already in use. Try: PORT=8788 node server.js`);
