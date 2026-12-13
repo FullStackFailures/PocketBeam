@@ -14,6 +14,8 @@
 
 ## What is PocketBeam?
 
+**PocketBeam 3.0** is designed for everyday use across desktop and mobile devices, with guided setup for hosts and QR-based pairing for connected devices.
+
 PocketBeam turns one of your devices into a private file-transfer hub. Start the host on a computer or Android phone, then open a pairing link from the other devices on the same Wi-Fi network or personal hotspot.
 
 You can send files from a browser, keep folder paths where the browser supports folder selection, resume interrupted transfers, download files on another device, and share text through a live clipboard.
@@ -120,7 +122,7 @@ iPhone and iPad are connected devices, not hosts. Folder selection depends on br
 ## Update PocketBeam
 
 - **Git clone:** open a terminal in the PocketBeam folder and run `git pull --ff-only origin main`.
-- **Windows/Linux ZIP download:** download the latest ZIP, extract it over the existing PocketBeam application folder, and keep the existing `data/` directory. Do not delete the old folder before confirming that your library is visible after the update.
+- **Windows/Linux/macOS ZIP download:** download the latest ZIP, extract the new application files over the existing PocketBeam application folder, and keep the existing `data/` directory. Do not delete the old folder before confirming that your library is visible after the update.
 - **Android / Termux:** run `bash ~/PocketBeam/scripts/update-android.sh`, then start PocketBeam again.
 
 Application updates do not intentionally delete the library. Keep a separate backup of important files before upgrading any file-transfer application.
@@ -266,7 +268,7 @@ PocketBeam/
 └── README.md
 ```
 
-Run `npm test` before submitting changes. CI tests Node.js 22+, 22 and 24 on Windows, Linux and macOS.
+Run `npm test` before submitting changes. CI tests Node.js 22, 24 and 26 on Windows, Linux and macOS.
 
 ## License
 
