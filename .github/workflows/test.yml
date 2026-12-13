@@ -1,28 +1,71 @@
-name: Tests
+name: Cross-platform tests
+
 on:
   push:
-    branches: [main]
+    branches: ["**"]
     paths:
       - "server.js"
       - "public/**"
+      - "scripts/**"
       - "test/**"
       - "package.json"
+      - "Start-PocketBeam.bat"
+      - "start-pocketbeam.sh"
+      - "start.sh"
+      - ".github/workflows/test.yml"
   pull_request:
     branches: [main]
     paths:
       - "server.js"
       - "public/**"
+      - "scripts/**"
       - "test/**"
       - "package.json"
+      - "Start-PocketBeam.bat"
+      - "start-pocketbeam.sh"
+      - "start.sh"
+      - ".github/workflows/test.yml"
+
 permissions:
   contents: read
+
 jobs:
   test:
-    runs-on: ubuntu-latest
+    name: Node.js tests · ${{ matrix.os }} · Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [22, 24, 26]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-      - name: Run Node.js tests
-        run: node --test
+          node-version: ${{ matrix.node }}
+      - name: Check JavaScript syntax
+        run: |
+          node --check server.js
+          node --check public/app.js
+          node --check public/vendor/qrcode-generator.js
+      - name: Validate shell launchers
+        if: runner.os != 'Windows'
+        run: |
+          bash -n start-pocketbeam.sh
+          bash -n start.sh
+          bash -n scripts/install-android.sh
+          bash -n scripts/start-android.sh
+          bash -n scripts/update-android.sh
+      - name: Validate Windows launcher syntax
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $files = @("scripts/start-windows.ps1")
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD $file), [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) { throw ($errors | Out-String) }
+          }
+      - name: Run automated tests
+        run: npm test

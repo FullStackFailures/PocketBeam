@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.0.0 — 2026-12-13
+
+- Repositioned PocketBeam as a host-and-browser-client product for Windows, Linux, macOS, Android, iPhone and iPad.
+- Added a one-click Windows launcher that downloads a user-local Node.js LTS runtime when Node.js 22+ is not installed.
+- Added a Linux/macOS launcher with a user-local Node.js LTS runtime bootstrap and automatic browser opening.
+- Added guided Termux install, start and update scripts for Android.
+- Added platform-specific per-user data directories while preserving existing v1/v2 libraries in the repository's `data/` directory.
+- Added local in-app QR pairing using a vendored MIT-licensed QR generator; no external QR service is used.
+- Reworked onboarding, host/client wording, iPhone/iPad Safari guidance, Windows firewall instructions, and cross-platform troubleshooting.
+- Expanded CI to test Node.js 22, 24 and 26 on Windows, Linux and macOS.
+- Kept the server's built-in Node.js architecture and zero runtime npm dependencies.
+
 ## 2.1.0 — 2026-12-05
 
 - Removed the default 1 GiB per-file application cap. File size is now limited by available storage and filesystem/runtime constraints; an optional `MAX_FILE_MB` cap remains available.

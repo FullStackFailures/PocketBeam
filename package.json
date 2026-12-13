@@ -1,16 +1,18 @@
 {
   "name": "pocketbeam",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "private": true,
-  "description": "A local-first, resumable file transfer and shared clipboard hub for Android Termux.",
+  "description": "Cross-platform local-network file transfer and shared clipboard for Windows, Linux, Android and iOS browsers.",
   "main": "server.js",
   "type": "commonjs",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test"
+    "start:linux": "bash start-pocketbeam.sh",
+    "test": "node --test test/server.test.js test/platform-readiness.test.js",
+    "check": "node --check server.js && node --check public/app.js && node --test"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "license": "MIT"
 }

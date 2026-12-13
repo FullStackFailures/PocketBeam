@@ -1,0 +1,57 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..');
+
+test('cross-platform host launchers and Android setup are included', async () => {
+  const requiredFiles = [
+    'Start-PocketBeam.bat',
+    'scripts/start-windows.ps1',
+    'start-pocketbeam.sh',
+    'scripts/install-android.sh',
+    'scripts/start-android.sh',
+    'scripts/update-android.sh',
+  ];
+
+  for (const file of requiredFiles) {
+    await assert.doesNotReject(fs.access(path.join(root, file)), `Missing platform entry point: ${file}`);
+  }
+});
+
+test('consumer documentation defines iOS as a connected browser, not a host', async () => {
+  const readme = await fs.readFile(path.join(root, 'README.md'), 'utf8');
+  assert.match(readme, /Windows 10\/11/);
+  assert.match(readme, /Linux/);
+  assert.match(readme, /Android/);
+  assert.match(readme, /iPhone \/ iPad/);
+  assert.match(readme, /iOS does not provide a supported way for this Node\.js service to run as a persistent local-network host/i);
+  assert.match(readme, /Start the host on Windows, Linux\/macOS, or Android/i);
+});
+
+test('pairing UI includes a local QR code and does not depend on a remote QR service', async () => {
+  const html = await fs.readFile(path.join(root, 'public', 'index.html'), 'utf8');
+  const client = await fs.readFile(path.join(root, 'public', 'app.js'), 'utf8');
+  const worker = await fs.readFile(path.join(root, 'public', 'sw.js'), 'utf8');
+  const vendor = await fs.readFile(path.join(root, 'public', 'vendor', 'qrcode-generator.js'), 'utf8');
+
+  assert.match(html, /id="showQrButton"/);
+  assert.match(html, /id="pairQrPanel"/);
+  assert.match(html, /vendor\/qrcode-generator\.js/);
+  assert.match(client, /function renderPairQr\(/);
+  assert.match(client, /qr\.createSvgTag/);
+  assert.match(worker, /\/vendor\/qrcode-generator\.js/);
+  assert.match(vendor, /Copyright \(c\) 2009 Kazuhiko Arase/);
+  assert.doesNotMatch(html, /https?:\/\/[^"' ]*(?:qrserver|chart\.api|quickchart)/i);
+});
+
+test('the product keeps the browser file picker available when folder picking is unsupported', async () => {
+  const html = await fs.readFile(path.join(root, 'public', 'index.html'), 'utf8');
+  const client = await fs.readFile(path.join(root, 'public', 'app.js'), 'utf8');
+  assert.match(html, /id="fileInput" type="file" multiple/);
+  assert.match(html, /id="folderInput" type="file" webkitdirectory directory multiple/);
+  assert.match(client, /Folder selection is not available in this browser/);
+});
