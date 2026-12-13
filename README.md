@@ -57,7 +57,7 @@ When Windows Firewall asks, allow PocketBeam on **Private networks only** if you
 If you dismissed the firewall prompt or blocked Node.js earlier, start PocketBeam and keep it running. Open PowerShell **as Administrator** in the extracted PocketBeam folder, then run:
 
 ```powershell
-.\\scripts\\allow-windows-firewall.ps1
+.\scripts\allow-windows-firewall.ps1
 ```
 
 The helper identifies the Node.js process currently listening on PocketBeam's port and creates an inbound TCP rule for that executable on **Private networks only**. It does not enable access on Public networks.

@@ -165,7 +165,7 @@ function getLanAddresses(networkInterfaces = os.networkInterfaces()) {
     const value = String(name || '').toLowerCase();
     if (/(virtual|vethernet|hyper-v|vmware|virtualbox|host-only|docker|container|wsl|bridge|vpn|tailscale|zerotier|tun|tap|utun|wireguard|bluetooth|isatap|teredo)/i.test(value)) return 50;
     if (/(^|[^a-z])(wi-?fi|wlan|wireless)([^a-z]|$)/i.test(value) || /^wl/i.test(value)) return 0;
-    if (/(ethernet|^eth\\d*$|^en[opsd]\\d+|^en\\d+$)/i.test(value)) return 1;
+    if (/(ethernet|^eth\d*$|^en[opsd]\d+|^en\d+$)/i.test(value)) return 1;
     if (/(usb|rndis)/i.test(value)) return 2;
     return 10;
   };
@@ -181,7 +181,7 @@ function getLanAddresses(networkInterfaces = os.networkInterfaces()) {
     for (const entry of entries || []) {
       if (!entry || entry.internal || (entry.family !== 'IPv4' && entry.family !== 4)) continue;
       const address = String(entry.address || '');
-      if (!/^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(address)) continue;
+      if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(address)) continue;
       const firstOctet = Number(address.split('.')[0]);
       if (address.startsWith('127.') || address.startsWith('169.254.') || firstOctet === 0 || (firstOctet >= 224 && firstOctet <= 239)) continue;
       found.push({ name, address, adapterPriority: adapterPriority(name), addressPriority: addressPriority(address) });

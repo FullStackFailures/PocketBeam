@@ -42,8 +42,8 @@ test('pairing UI exposes alternate adapters and refreshes both the link and QR',
   assert.match(html, /id="networkAddressPicker"/);
   assert.match(html, /id="networkAddressSelect"/);
   assert.match(app, /selectedLanAddress/);
-  assert.match(app, /networkAddressSelect.*addEventListener\\('change'/s);
-  assert.match(app, /qr\\.addData\\(pairedUrl\\(\\)\\)/);
+  assert.match(app, /networkAddressSelect.*addEventListener\('change'/s);
+  assert.match(app, /qr\.addData\(pairedUrl\(\)\)/);
 });
 
 test('workspace styling includes mobile navigation, keyboard focus and reduced motion', async () => {

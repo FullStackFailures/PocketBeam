@@ -27,8 +27,8 @@ test('LAN address discovery prioritises Wi-Fi and physical adapters over virtual
   assert.deepEqual(getLanAddresses(interfaces), [
     { name: 'Wi-Fi', address: '10.0.0.22' },
     { name: 'Ethernet', address: '192.168.1.20' },
-    { name: 'DockerNAT', address: '172.20.0.1' },
     { name: 'vEthernet (WSL)', address: '192.168.1.10' },
+    { name: 'DockerNAT', address: '172.20.0.1' },
   ]);
 });
 
