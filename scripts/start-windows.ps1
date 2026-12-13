@@ -37,6 +37,21 @@ if (-not $NodePath -or (Get-NodeMajorVersion $NodePath) -lt 20) {
         $ArchivePath = Join-Path $RuntimeRoot $ArchiveName
         $DownloadUrl = "https://nodejs.org/dist/" + $Release.version + "/" + $ArchiveName
         Invoke-WebRequest -Uri $DownloadUrl -OutFile $ArchivePath -UseBasicParsing -TimeoutSec 180
+
+        $ChecksumsUrl = "https://nodejs.org/dist/" + $Release.version + "/SHASUMS256.txt"
+        $Checksums = Invoke-WebRequest -Uri $ChecksumsUrl -UseBasicParsing -TimeoutSec 30
+        $ChecksumMatch = [regex]::Match($Checksums.Content, "(?m)^([A-Fa-f0-9]{64})\s+$([regex]::Escape($ArchiveName))\s*$")
+        if (-not $ChecksumMatch.Success) {
+            Remove-Item -LiteralPath $ArchivePath -Force -ErrorAction SilentlyContinue
+            throw "Could not find the published SHA-256 checksum for the Node.js archive."
+        }
+        $ExpectedHash = $ChecksumMatch.Groups[1].Value.ToUpperInvariant()
+        $ActualHash = (Get-FileHash -LiteralPath $ArchivePath -Algorithm SHA256).Hash.ToUpperInvariant()
+        if ($ActualHash -ne $ExpectedHash) {
+            Remove-Item -LiteralPath $ArchivePath -Force -ErrorAction SilentlyContinue
+            throw "Node.js download checksum did not match. The archive was not extracted."
+        }
+
         Expand-Archive -LiteralPath $ArchivePath -DestinationPath $RuntimeRoot -Force
         Remove-Item -LiteralPath $ArchivePath -Force
     }
