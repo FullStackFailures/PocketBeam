@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.0.2 — 2026-12-13
+
+- Rebuilt the browser workspace around a persistent desktop navigation rail and a mobile section dock.
+- Reordered the core workflow: send files, track transfers, browse the library, pair nearby devices, and share text.
+- Added keyboard-accessible upload activation, section-aware navigation, and a useful file-library empty state.
+- Reworked responsive layouts, file rows, transfer progress, device presence, pairing instructions, and text sharing.
+- Updated the service-worker cache and product version for the redesigned app.
+
+
 ## 3.0.1 — 2026-12-13
 
 - Reworked the interface with a clearer file-transfer layout, calmer light theme, stronger text contrast, and fewer decorative card treatments.

@@ -262,8 +262,16 @@ function renderFiles() {
     const title = document.createElement('strong');
     title.textContent = query ? 'No matching files' : 'No files yet';
     const hint = document.createElement('span');
-    hint.textContent = query ? 'Try a different search term.' : 'Files sent from your other devices will appear here.';
+    hint.textContent = query ? 'Try a different search term.' : 'Choose files above or connect another device to send something here.';
     empty.append(icon, title, hint);
+    if (!query) {
+      const choose = document.createElement('button');
+      choose.type = 'button';
+      choose.className = 'empty-action';
+      choose.textContent = 'Choose files';
+      choose.addEventListener('click', () => fileInput.click());
+      empty.appendChild(choose);
+    }
     list.appendChild(empty);
     return;
   }
@@ -1021,6 +1029,43 @@ if (!('webkitdirectory' in folderInput) && !(window.isSecureContext && typeof wi
 for (const eventName of ['dragenter', 'dragover']) dropzone.addEventListener(eventName, (event) => { event.preventDefault(); dropzone.classList.add('dragging'); });
 for (const eventName of ['dragleave', 'drop']) dropzone.addEventListener(eventName, (event) => { event.preventDefault(); dropzone.classList.remove('dragging'); });
 dropzone.addEventListener('drop', (event) => uploadFiles(event.dataTransfer?.files));
+dropzone.addEventListener('keydown', (event) => {
+  if (event.target !== dropzone || !['Enter', ' '].includes(event.key)) return;
+  event.preventDefault();
+  fileInput.click();
+});
+
+function initSectionNavigation() {
+  const links = [...document.querySelectorAll('[data-section-link]')];
+  const sectionIds = [...new Set(links.map((link) => link.dataset.sectionLink))];
+  const sections = sectionIds.map((id) => document.getElementById(id)).filter(Boolean);
+  function activate(id) {
+    for (const link of links) {
+      const active = link.dataset.sectionLink === id;
+      link.classList.toggle('is-active', active);
+      if (active) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    }
+  }
+  for (const link of links) link.addEventListener('click', () => activate(link.dataset.sectionLink));
+  if ('IntersectionObserver' in window && sections.length) {
+    const observer = new IntersectionObserver((entries) => {
+      const visible = entries.filter((entry) => entry.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+      if (visible[0]) activate(visible[0].target.id);
+    }, { rootMargin: '-18% 0px -62% 0px', threshold: [0, 0.2, 0.5, 0.8] });
+    sections.forEach((section) => observer.observe(section));
+  }
+}
+initSectionNavigation();
+
+document.addEventListener('keydown', (event) => {
+  const target = event.target;
+  const typing = target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+  if (event.key === '/' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    event.preventDefault();
+    $('#fileSearch').focus();
+  }
+});
 
 if ('serviceWorker' in navigator && (location.hostname === '127.0.0.1' || location.hostname === 'localhost' || location.protocol === 'https:')) {
   window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
