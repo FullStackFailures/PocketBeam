@@ -280,7 +280,7 @@ test('file and folder inputs remain separate and unsupported folder selection is
   assert.match(client, /folderInput\.addEventListener\('change',\s*\(\)\s*=>\s*handleFolderSelection\(folderInput\.files\)\)/);
   assert.match(client, /webkitRelativePath/);
   assert.match(client, /files\.some\(\(file\)\s*=>\s*!file\.webkitRelativePath\)/);
-  assert.match(client, /Folder selection is not available in this browser/i);
+  assert.match(client, /This browser can.t choose folders/i);
 });
 
 test('large resumable assembly handles more than one disk-flush batch', async (t) => {
