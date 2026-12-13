@@ -5,13 +5,36 @@ const assert = require('node:assert/strict');
 const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs/promises');
-const { createPocketBeamServer, safeFilename, safeRelativePath, safeMime, parseByteRange, formatBytes } = require('../server');
+const { createPocketBeamServer, getLanAddresses, safeFilename, safeRelativePath, safeMime, parseByteRange, formatBytes } = require('../server');
 
 test('filename and MIME sanitizers reject unsafe input', () => {
   assert.equal(safeFilename('../../hello?.txt'), 'hello_.txt');
   assert.equal(safeFilename(''), 'file');
   assert.equal(safeMime('IMAGE/PNG; charset=utf-8'), 'image/png');
   assert.equal(safeMime('nonsense'), 'application/octet-stream');
+});
+
+test('LAN address discovery prioritises Wi-Fi and physical adapters over virtual adapters', () => {
+  const interfaces = {
+    'vEthernet (WSL)': [{ address: '192.168.1.10', family: 'IPv4', internal: false }],
+    'Wi-Fi': [{ address: '10.0.0.22', family: 'IPv4', internal: false }],
+    'Ethernet': [{ address: '192.168.1.20', family: 4, internal: false }],
+    'Loopback Pseudo-Interface 1': [{ address: '127.0.0.1', family: 'IPv4', internal: true }],
+    'Local Area Connection* 1': [{ address: '169.254.10.2', family: 'IPv4', internal: false }],
+    'DockerNAT': [{ address: '172.20.0.1', family: 'IPv4', internal: false }],
+  };
+
+  assert.deepEqual(getLanAddresses(interfaces), [
+    { name: 'Wi-Fi', address: '10.0.0.22' },
+    { name: 'Ethernet', address: '192.168.1.20' },
+    { name: 'DockerNAT', address: '172.20.0.1' },
+    { name: 'vEthernet (WSL)', address: '192.168.1.10' },
+  ]);
+});
+
+test('PocketBeam binds all IPv4 interfaces by default for local-network clients', () => {
+  const app = createPocketBeamServer();
+  assert.equal(app.host, '0.0.0.0');
 });
 
 test('byte range parser supports normal and suffix ranges', () => {

@@ -44,7 +44,7 @@
       </nav>
       <div class="sidebar-spacer"></div>
       <div class="sidebar-network"><span class="network-mark"><i></i></span><div><strong>Local network</strong><small>Traffic stays on your LAN</small></div></div>
-      <div class="sidebar-footer"><span class="sidebar-version">POCKETBEAM <b>3.0.2</b></span><a href="/LICENSE">MIT License</a></div>
+      <div class="sidebar-footer"><span class="sidebar-version">POCKETBEAM <b>3.0.3</b></span><a href="/LICENSE">MIT License</a></div>
     </aside>
 
     <div class="app-main">
@@ -135,7 +135,12 @@
                 </div>
                 <div class="pairing-link-row"><span id="connectUrl">Waiting for session…</span><button id="copyConnectButton" type="button" class="copy-link-button" aria-label="Copy pairing link" title="Copy pairing link"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg><span>Copy link</span></button></div>
                 <p class="pairing-foot">Anyone with this link can access the shared library. Only share it with people you trust.</p>
-                <p class="network-hint" id="networkHint">Same Wi-Fi or hotspot</p>
+                <p class="network-hint" id="networkHint">Detecting network adapter…</p>
+                <div class="network-address-picker" id="networkAddressPicker" hidden>
+                  <label for="networkAddressSelect">Network adapter</label>
+                  <select id="networkAddressSelect" aria-label="Choose the network adapter used by the other device"></select>
+                  <p>Choose the adapter connected to the same Wi-Fi as your other device. The pairing link and QR update automatically.</p>
+                </div>
               </section>
 
               <section class="panel devices-card" id="devicesSection" aria-labelledby="devicesTitle">
@@ -162,7 +167,7 @@
             </aside>
           </div>
 
-          <footer class="page-footer"><span>POCKETBEAM <b>3.0.2</b></span><span>Files remain on the host · <a href="/LICENSE">MIT License</a></span></footer>
+          <footer class="page-footer"><span>POCKETBEAM <b>3.0.3</b></span><span>Files remain on the host · <a href="/LICENSE">MIT License</a></span></footer>
         </div>
       </main>
     </div>

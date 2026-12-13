@@ -54,6 +54,14 @@ PocketBeam has two roles:
 
 When Windows Firewall asks, allow PocketBeam on **Private networks only** if you want other devices on your home Wi-Fi or hotspot to connect. Do not enable public-network access.
 
+If you dismissed the firewall prompt or blocked Node.js earlier, start PocketBeam and keep it running. Open PowerShell **as Administrator** in the extracted PocketBeam folder, then run:
+
+```powershell
+.\\scripts\\allow-windows-firewall.ps1
+```
+
+The helper identifies the Node.js process currently listening on PocketBeam's port and creates an inbound TCP rule for that executable on **Private networks only**. It does not enable access on Public networks.
+
 ### Linux — one-command start
 
 1. Download and extract the repository ZIP, or clone it.
@@ -204,10 +212,10 @@ Read [SECURITY.md](SECURITY.md) for the detailed security model and [PRIVACY.md]
 ## Troubleshooting
 
 **The pairing link does not open on another device**
-- Confirm both devices are on the same Wi-Fi or hotspot.
-- Check that the network allows devices to communicate with each other.
-- On Windows, allow PocketBeam on Private networks in the firewall prompt.
-- Try another address shown in the host's terminal if the host has multiple network interfaces.
+- In PocketBeam's pairing card, use **Network adapter** to select the Wi-Fi adapter used by the receiving device. The QR code and link refresh when you change it.
+- Confirm both devices are on the same Wi-Fi or hotspot. A guest network or router setting called AP isolation, client isolation, or wireless isolation can block device-to-device traffic even when both devices show the same Wi-Fi name.
+- On Windows, set the connected Wi-Fi network profile to **Private** and allow Node.js through Windows Defender Firewall on Private networks. If the prompt was already dismissed, use the Administrator PowerShell firewall helper in the Windows setup section above.
+- If the host's local page works but the phone times out, try the other adapter addresses shown in the pairing selector. The correct address must belong to the same LAN as the receiving device.
 
 **The browser says the device is not paired**
 - The host may have restarted. Copy the new pairing link or scan its QR code again.
@@ -261,6 +269,7 @@ PocketBeam/
 │       └── qrcode-generator.js
 ├── scripts/
 │   ├── start-windows.ps1
+│   ├── allow-windows-firewall.ps1
 │   ├── install-android.sh
 │   ├── start-android.sh
 │   └── update-android.sh

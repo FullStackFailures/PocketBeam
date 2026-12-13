@@ -228,6 +228,11 @@ h1 { margin-bottom: 7px; color: var(--ink); font-size: clamp(29px, 3vw, 39px); f
 .copy-link-button:hover { border-color: #9bcab8; background: #fff; }
 .pairing-foot { margin: 10px 0 0; color: #b5c6c5; font-size: 9px; line-height: 1.5; }
 .network-hint { margin: 7px 0 0; color: #87a39f; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9px; }
+.network-address-picker { display: grid; gap: 5px; margin-top: 10px; }
+.network-address-picker label { color: #c2d0ce; font-size: 9px; font-weight: 680; }
+.network-address-picker select { width: 100%; min-height: 38px; padding: 0 9px; border: 1px solid #46616a; border-radius: 5px; outline: 0; background: #0f1d24; color: #f0f5f5; font: inherit; font-size: 10px; }
+.network-address-picker select:focus-visible { border-color: #91c8b5; outline: 2px solid #91c8b5; outline-offset: 2px; }
+.network-address-picker p { margin: 1px 0 0; color: #91a9a6; font-size: 8px; line-height: 1.45; }
 
 .compact-heading { align-items: center; margin-bottom: 8px; }
 .live-indicator { display: inline-flex; align-items: center; gap: 6px; color: var(--green); font-size: 8px; font-weight: 780; letter-spacing: .1em; }

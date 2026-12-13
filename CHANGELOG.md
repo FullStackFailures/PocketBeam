@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.3 — 2026-12-14
+
+- Prioritised Wi-Fi and physical Ethernet adapters when selecting the default LAN pairing address; ignored loopback, link-local and multicast addresses.
+- Added an in-app network-adapter selector that regenerates the pairing link and QR for the selected interface.
+- Printed alternate LAN pairing URLs at startup and added a Windows Private-network firewall recovery helper.
+- Added regression tests for adapter filtering, selection and LAN binding; refreshed the service-worker cache.
+
 ## 3.0.2 — 2026-12-13
 
 - Rebuilt the browser workspace around a persistent desktop navigation rail and a mobile section dock.

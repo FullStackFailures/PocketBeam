@@ -36,6 +36,16 @@ test('pairing QR stays in the page and upload has a keyboard path', async () => 
   assert.match(app, /fileInput\.click\(\)/);
 });
 
+test('pairing UI exposes alternate adapters and refreshes both the link and QR', async () => {
+  const html = await read('public/index.html');
+  const app = await read('public/app.js');
+  assert.match(html, /id="networkAddressPicker"/);
+  assert.match(html, /id="networkAddressSelect"/);
+  assert.match(app, /selectedLanAddress/);
+  assert.match(app, /networkAddressSelect.*addEventListener\\('change'/s);
+  assert.match(app, /qr\\.addData\\(pairedUrl\\(\\)\\)/);
+});
+
 test('workspace styling includes mobile navigation, keyboard focus and reduced motion', async () => {
   const css = await read('public/styles.css');
   assert.match(css, /\.mobile-nav\s*\{/);

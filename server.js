@@ -11,7 +11,7 @@ const { pipeline } = require('node:stream/promises');
 const { spawn, spawnSync } = require('node:child_process');
 
 const APP_NAME = 'PocketBeam';
-const VERSION = '3.0.2';
+const VERSION = '3.0.3';
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const DEFAULT_PORT = Number.parseInt(process.env.PORT || '8787', 10);
@@ -159,21 +159,42 @@ function constantTimeEqual(a, b) {
   return left.length === right.length && left.length > 0 && crypto.timingSafeEqual(left, right);
 }
 
-function getLanAddresses() {
-  const interfaces = os.networkInterfaces();
+function getLanAddresses(networkInterfaces = os.networkInterfaces()) {
   const found = [];
-  for (const [name, entries] of Object.entries(interfaces)) {
+  const adapterPriority = (name) => {
+    const value = String(name || '').toLowerCase();
+    if (/(virtual|vethernet|hyper-v|vmware|virtualbox|host-only|docker|container|wsl|bridge|vpn|tailscale|zerotier|tun|tap|utun|wireguard|bluetooth|isatap|teredo)/i.test(value)) return 50;
+    if (/(^|[^a-z])(wi-?fi|wlan|wireless)([^a-z]|$)/i.test(value) || /^wl/i.test(value)) return 0;
+    if (/(ethernet|^eth\\d*$|^en[opsd]\\d+|^en\\d+$)/i.test(value)) return 1;
+    if (/(usb|rndis)/i.test(value)) return 2;
+    return 10;
+  };
+  const addressPriority = (address) => {
+    const octets = address.split('.').map(Number);
+    if (octets[0] === 192 && octets[1] === 168) return 0;
+    if (octets[0] === 10) return 1;
+    if (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31) return 2;
+    return 3;
+  };
+
+  for (const [name, entries] of Object.entries(networkInterfaces || {})) {
     for (const entry of entries || []) {
-      if (entry && !entry.internal && (entry.family === 'IPv4' || entry.family === 4)) {
-        found.push({ name, address: entry.address });
-      }
+      if (!entry || entry.internal || (entry.family !== 'IPv4' && entry.family !== 4)) continue;
+      const address = String(entry.address || '');
+      if (!/^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(address)) continue;
+      const firstOctet = Number(address.split('.')[0]);
+      if (address.startsWith('127.') || address.startsWith('169.254.') || firstOctet === 0 || (firstOctet >= 224 && firstOctet <= 239)) continue;
+      found.push({ name, address, adapterPriority: adapterPriority(name), addressPriority: addressPriority(address) });
     }
   }
-  found.sort((a, b) => {
-    const score = (ip) => ip.startsWith('192.168.') ? 0 : ip.startsWith('10.') ? 1 : ip.startsWith('172.') ? 2 : 3;
-    return score(a.address) - score(b.address);
-  });
-  return found;
+
+  found.sort((a, b) =>
+    a.adapterPriority - b.adapterPriority ||
+    a.addressPriority - b.addressPriority ||
+    a.name.localeCompare(b.name) ||
+    a.address.localeCompare(b.address)
+  );
+  return found.map(({ name, address }) => ({ name, address }));
 }
 
 async function readJson(filePath) {
@@ -883,6 +904,10 @@ async function main() {
     console.log('└────────────────────────────────────────────────────┘');
     console.log(`\n  This device   : ${localUrl}`);
     console.log(`  Pairing link  : ${shareUrl}`);
+    if (lan.length > 1) {
+      console.log('  Other network adapters:');
+      for (const adapter of lan) console.log(`    ${adapter.name}: http://${adapter.address}:${address.port}/#${instance.token}`);
+    }
     console.log(`  Session key   : ${instance.token}`);
     console.log(`  File limit    : ${Number.isFinite(instance.maxFileBytes) ? `${formatBytes(instance.maxFileBytes)} per file` : 'No app cap (available storage / filesystem bound)'}`);
     console.log(`  Chunk size    : ${formatBytes(instance.chunkSize)}`);
@@ -890,6 +915,10 @@ async function main() {
     console.log('\n  QR code       : Open the PocketBeam page; its private QR appears automatically.');
     console.log('  Scan it from another device on the same Wi-Fi or hotspot.');
     if (!primaryIp) console.log('  No LAN IP detected yet. Connect to Wi-Fi or a hotspot and refresh the page.');
+    if (process.platform === 'win32') {
+      console.log('  Windows tip  : Allow Node.js through Windows Defender Firewall on Private networks.');
+      console.log('                 If you dismissed the prompt, run scripts/allow-windows-firewall.ps1 as Administrator.');
+    }
     console.log('\n  Keep this PocketBeam window or terminal open while transferring.');
     console.log('  Press Ctrl+C to stop. Existing files remain in the data folder.\n');
     if (process.env.TERMUX_VERSION && process.env.POCKETBEAM_NO_OPEN !== '1') {
@@ -904,6 +933,6 @@ async function main() {
   }
 }
 
-module.exports = { createPocketBeamServer, safeFilename, safeRelativePath, safeMime, parseByteRange, formatBytes };
+module.exports = { createPocketBeamServer, getLanAddresses, safeFilename, safeRelativePath, safeMime, parseByteRange, formatBytes };
 
 if (require.main === module) main();

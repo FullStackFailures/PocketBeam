@@ -27,6 +27,7 @@ let allTransfers = [];
 let connectedDevices = [];
 let sharedClipboard = null;
 let sessionInfo = null;
+let selectedLanAddress = '';
 let eventSource = null;
 let toastTimer;
 let queueRunning = false;
@@ -106,7 +107,7 @@ function formatDate(value) {
 }
 
 function pairedUrl() {
-  const hostIp = sessionInfo?.localAddresses?.[0]?.address;
+  const hostIp = selectedLanAddress || sessionInfo?.localAddresses?.[0]?.address;
   const port = window.location.port ? `:${window.location.port}` : '';
   const protocol = window.location.protocol;
   const host = hostIp || window.location.hostname;
@@ -186,10 +187,29 @@ function renderPairQr() {
 }
 
 function updateConnectionUI() {
+  const addresses = sessionInfo?.localAddresses || [];
+  const selected = addresses.find((item) => item.address === selectedLanAddress) || addresses[0];
+  selectedLanAddress = selected?.address || '';
+
+  const picker = $('#networkAddressPicker');
+  const select = $('#networkAddressSelect');
+  if (picker && select) {
+    select.replaceChildren();
+    for (const item of addresses) {
+      const option = document.createElement('option');
+      option.value = item.address;
+      option.textContent = `${item.name || 'Network adapter'} — ${item.address}`;
+      select.append(option);
+    }
+    select.value = selectedLanAddress;
+    picker.hidden = addresses.length < 2;
+  }
+
   $('#connectUrl').textContent = pairedUrl();
   renderPairQr();
-  const addresses = sessionInfo?.localAddresses || [];
-  $('#networkHint').textContent = addresses[0]?.address ? `Wi-Fi · ${addresses[0].address}` : 'Same Wi-Fi or hotspot';
+  $('#networkHint').textContent = selected
+    ? `${selected.name || 'Network'} · ${selected.address}`
+    : 'No Wi-Fi address detected';
   $('#fileLimit').textContent = Number.isFinite(sessionInfo?.maxFileBytes)
     ? `Up to ${formatBytes(sessionInfo.maxFileBytes)} / file`
     : Number.isFinite(sessionInfo?.availableStorageBytes)
@@ -996,6 +1016,11 @@ $('#pairForm').addEventListener('submit', (event) => {
   acceptPairingKey($('#pairKeyInput').value);
 });
 $('#copyConnectButton').addEventListener('click', () => copyText(pairedUrl()));
+$('#networkAddressSelect').addEventListener('change', (event) => {
+  selectedLanAddress = event.target.value;
+  updateConnectionUI();
+  showToast(`Pairing QR updated for ${selectedLanAddress}`);
+});
 $('#refreshButton').addEventListener('click', () => refreshData().then(() => { updateHostStatus('online', 'Connected'); showToast('Session refreshed'); }).catch((error) => showToast(error.message)));
 $('#fileSearch').addEventListener('input', renderFiles);
 $('#clipboardForm').addEventListener('submit', shareClipboard);

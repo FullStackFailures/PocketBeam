@@ -11,6 +11,7 @@ test('cross-platform host launchers and Android setup are included', async () =>
   const requiredFiles = [
     'Start-PocketBeam.bat',
     'scripts/start-windows.ps1',
+    'scripts/allow-windows-firewall.ps1',
     'start-pocketbeam.sh',
     'scripts/install-android.sh',
     'scripts/start-android.sh',
