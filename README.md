@@ -117,6 +117,16 @@ iPhone and iPad are connected devices, not hosts. Folder selection depends on br
 
 ---
 
+## Update PocketBeam
+
+- **Git clone:** open a terminal in the PocketBeam folder and run `git pull --ff-only origin main`.
+- **Windows/Linux ZIP download:** download the latest ZIP, extract it over the existing PocketBeam application folder, and keep the existing `data/` directory. Do not delete the old folder before confirming that your library is visible after the update.
+- **Android / Termux:** run `bash ~/PocketBeam/scripts/update-android.sh`, then start PocketBeam again.
+
+Application updates do not intentionally delete the library. Keep a separate backup of important files before upgrading any file-transfer application.
+
+---
+
 ## Connect your devices
 
 After the host starts:
