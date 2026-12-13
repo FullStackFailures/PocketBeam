@@ -21,7 +21,7 @@ if (-not $NodePath -or (Get-NodeMajorVersion $NodePath) -lt 22) {
     switch ($Architecture) {
         "X64"   { $NodeArch = "x64" }
         "Arm64" { $NodeArch = "arm64" }
-        default { throw "Unsupported Windows architecture: $Architecture. Install Node.js 20+ manually and try again." }
+        default { throw "Unsupported Windows architecture: $Architecture. Install Node.js 22+ manually and try again." }
     }
 
     $ReleaseIndex = Invoke-RestMethod -Uri "https://nodejs.org/dist/index.json" -TimeoutSec 30
