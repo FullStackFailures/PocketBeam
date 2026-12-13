@@ -4,8 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090c11">
-  <meta name="description" content="A private, local-network file transfer and shared clipboard hosted by your phone.">
-  <title>PocketBeam — Local file bridge</title>
+  <meta name="description" content="Move files, folders and text between your devices on a trusted local network. No accounts, cloud storage or subscriptions.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>PocketBeam — Move files between your devices</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/styles.css">
@@ -31,16 +33,24 @@
       <div>
         <p class="eyebrow"><span class="eyebrow-dot"></span> PRIVATE NETWORK · NO CLOUD</p>
         <h1>Move files between<br class="desktop-break"> your devices.</h1>
-        <p class="page-subtitle">This phone is your transfer hub. Connect another device on the same Wi-Fi and send files directly.</p>
+        <p class="page-subtitle">Start PocketBeam on one device, then open its pairing link on another device connected to the same Wi-Fi or hotspot. Your files stay on the host.</p>
       </div>
       <div class="pairing-card">
         <div class="pairing-card-top">
           <span class="pairing-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12a4 4 0 0 1 4-4h4a4 4 0 1 1 0 8h-4"/><path d="M16 12a4 4 0 0 1-4 4H8a4 4 0 1 1 0-8h4"/></svg></span>
-          <div><strong>Pair a device</strong><small id="networkHint">Same Wi-Fi or hotspot</small></div>
+          <div><strong>Connect another device</strong><small id="networkHint">Same Wi-Fi or hotspot</small></div>
           <span class="secure-label"><i></i> LOCAL</span>
         </div>
         <div class="pairing-link-row"><span id="connectUrl">Waiting for session…</span><button id="copyConnectButton" type="button" class="copy-link-button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg><span>Copy link</span></button></div>
-        <p class="pairing-foot">QR pairing is also printed in the Termux terminal.</p>
+        <div class="pairing-actions">
+          <button id="showQrButton" type="button" class="button button-secondary button-small" aria-expanded="false" aria-controls="pairQrPanel">Show QR code</button>
+          <span>Scan with your phone camera to connect.</span>
+        </div>
+        <div class="pairing-qr-panel" id="pairQrPanel" hidden>
+          <div class="pairing-qr" id="pairQr" aria-label="PocketBeam device pairing QR code"></div>
+          <p>Keep both devices on the same Wi-Fi or hotspot. Only share this link with people you trust.</p>
+        </div>
+        <p class="pairing-foot">The pairing link gives access to this PocketBeam session. Anyone with the link can view, upload and delete shared files.</p>
       </div>
     </section>
 
@@ -54,7 +64,7 @@
       <div class="main-column">
         <section class="surface upload-card" id="transferSection" aria-labelledby="uploadTitle">
           <div class="section-heading">
-            <div><p class="section-label">SEND</p><h2 id="uploadTitle">Add files to this phone</h2><p class="section-description">Choose files or keep the folder structure intact.</p></div>
+            <div><p class="section-label">SEND</p><h2 id="uploadTitle">Add files to PocketBeam</h2><p class="section-description">Choose individual files or a folder. Uploads are stored on the device hosting PocketBeam.</p></div>
             <span class="limit-chip" id="fileLimit">Limited by available storage</span>
           </div>
           <div class="drop-area" id="dropzone" aria-describedby="uploadDropHint">
@@ -80,7 +90,7 @@
 
         <section class="surface files-card" id="filesSection" aria-labelledby="filesTitle">
           <div class="section-heading files-heading">
-            <div><p class="section-label">LIBRARY</p><h2 id="filesTitle">Files on this phone <span id="fileCountBubble" class="count-badge">0</span></h2><p class="section-description">Preview, download or remove shared files.</p></div>
+            <div><p class="section-label">LIBRARY</p><h2 id="filesTitle">Files stored here <span id="fileCountBubble" class="count-badge">0</span></h2><p class="section-description">Preview, download or remove shared files.</p></div>
             <label class="search-field"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><input type="search" id="fileSearch" placeholder="Search files" autocomplete="off" aria-label="Search files"></label>
           </div>
           <div id="fileList" class="file-list"><div class="empty-state"><span class="empty-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h9l5 5v11H5z"/><path d="M14 4v5h5M8 14h8M8 17h5"/></svg></span><strong>No files yet</strong><span>Files sent from your other devices will appear here.</span></div></div>
@@ -112,12 +122,17 @@
 
         <section class="surface security-card">
           <span class="security-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 7v5c0 5 3.8 8 9 9 5.2-1 9-4 9-9V7z"/><path d="m9 12 2 2 4-4"/></svg></span>
-          <div><strong>Local by design</strong><p>Files stay on this phone. Use a trusted private Wi-Fi network; HTTP traffic is not encrypted.</p></div>
+          <div><strong>Private by design</strong><p>Files stay on your host device. PocketBeam has no cloud account or telemetry. Local-network HTTP is not encrypted, so use a trusted private network and never port-forward it.</p></div>
+        </section>
+        <section class="surface platform-note">
+          <p class="section-label">IPHONE &amp; IPAD</p>
+          <h2>Connect with Safari</h2>
+          <p>Open the pairing link in Safari to send files from Photos or Files and download items from the host. iPhone and iPad work as connected devices; run the PocketBeam host on Windows, Linux or Android.</p>
         </section>
       </aside>
     </div>
 
-    <footer class="page-footer"><span>POCKETBEAM <b>2.1.0</b></span><span>Hosted by this device · <a href="/LICENSE">MIT License</a></span></footer>
+    <footer class="page-footer"><span>POCKETBEAM <b>3.0.0</b></span><span>Hosted by this device · <a href="/LICENSE">MIT License</a></span></footer>
   </main>
 
   <div class="pair-gate" id="pairGate" hidden role="dialog" aria-modal="true" aria-labelledby="pairGateTitle">
@@ -135,6 +150,7 @@
     <div id="previewBody" class="preview-body"></div>
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/vendor/qrcode-generator.js" defer></script>
   <script src="/app.js" defer></script>
 </body>
 </html>
