@@ -10,8 +10,8 @@ if [[ -n "$NODE_BIN" ]]; then
   NODE_MAJOR="$("$NODE_BIN" -p 'Number(process.versions.node.split(".")[0])' 2>/dev/null || printf '0')"
 fi
 
-if [[ ! "$NODE_MAJOR" =~ ^[0-9]+$ ]] || (( NODE_MAJOR < 20 )); then
-  echo "PocketBeam needs Node.js 20 or newer."
+if [[ ! "$NODE_MAJOR" =~ ^[0-9]+$ ]] || (( NODE_MAJOR < 22 )); then
+  echo "PocketBeam needs Node.js 22 or newer."
   echo "Downloading the current Node.js LTS runtime into your user cache (no sudo required)..."
 
   OS_NAME="$(uname -s)"
