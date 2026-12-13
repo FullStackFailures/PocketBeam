@@ -37,6 +37,7 @@ test('pairing UI includes a local QR code and does not depend on a remote QR ser
   const client = await fs.readFile(path.join(root, 'public', 'app.js'), 'utf8');
   const worker = await fs.readFile(path.join(root, 'public', 'sw.js'), 'utf8');
   const vendor = await fs.readFile(path.join(root, 'public', 'vendor', 'qrcode-generator.js'), 'utf8');
+  const server = await fs.readFile(path.join(root, 'server.js'), 'utf8');
 
   assert.match(html, /id="pairQrPanel"(?![^>]*\shidden)/);
   assert.match(html, /generated locally for the current session/i);
@@ -49,6 +50,8 @@ test('pairing UI includes a local QR code and does not depend on a remote QR ser
   assert.match(worker, /\/vendor\/qrcode-generator\.js/);
   assert.match(vendor, /Copyright \(c\) 2009 Kazuhiko Arase/);
   assert.doesNotMatch(html, /https?:\/\/[^"' ]*(?:qrserver|chart\.api|quickchart)/i);
+  assert.match(server, /QR code\s+: Open the PocketBeam page; its private QR appears automatically/);
+  assert.doesNotMatch(server, /qrencode/);
 });
 
 test('the product keeps the browser file picker available when folder picking is unsupported', async () => {
