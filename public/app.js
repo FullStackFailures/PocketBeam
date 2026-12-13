@@ -1,7 +1,7 @@
 'use strict';
 
 const $ = (selector) => document.querySelector(selector);
-const tokenStorageKey = 'pocketbeam.session.v2';
+const tokenStorageKey = 'pocketbeam.session.v3';
 const deviceIdStorageKey = 'pocketbeam.device-id.v2';
 const deviceNameStorageKey = 'pocketbeam.device-name.v2';
 const routeToken = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
@@ -41,8 +41,9 @@ const dropzone = $('#dropzone');
 
 function detectDeviceName() {
   const ua = navigator.userAgent || '';
-  if (/iPad|Tablet/i.test(ua)) return 'Tablet';
-  if (/Android/i.test(ua)) return 'Android phone';
+  const isIPad = /iPad/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+  if (isIPad || /Tablet/i.test(ua)) return 'iPad';
+  if (/Android/i.test(ua)) return 'Android device';
   if (/iPhone|iPod/i.test(ua)) return 'iPhone';
   if (/Windows/i.test(ua)) return 'Windows PC';
   if (/Macintosh|Mac OS/i.test(ua)) return 'Mac';
@@ -161,8 +162,32 @@ async function api(path, options = {}) {
   return payload;
 }
 
+function renderPairQr() {
+  const target = $('#pairQr');
+  if (!target || !sessionToken) return;
+  target.replaceChildren();
+  if (typeof window.qrcode !== 'function') {
+    target.textContent = 'QR generation is unavailable. Copy the pairing link instead.';
+    return;
+  }
+  try {
+    const qr = window.qrcode(0, 'M');
+    qr.addData(pairedUrl());
+    qr.make();
+    target.innerHTML = qr.createSvgTag({
+      cellSize: 5,
+      margin: 4,
+      alt: 'PocketBeam pairing link',
+      title: 'Scan to connect to PocketBeam',
+    });
+  } catch {
+    target.textContent = 'This pairing link is too long to create a QR code. Copy the link instead.';
+  }
+}
+
 function updateConnectionUI() {
   $('#connectUrl').textContent = pairedUrl();
+  if (!$('#pairQrPanel').hidden) renderPairQr();
   const addresses = sessionInfo?.localAddresses || [];
   $('#networkHint').textContent = addresses[0]?.address ? `Wi-Fi · ${addresses[0].address}` : 'Same Wi-Fi or hotspot';
   $('#fileLimit').textContent = Number.isFinite(sessionInfo?.maxFileBytes)
@@ -387,7 +412,7 @@ function renderRecoveries() {
     return;
   }
   panel.hidden = false;
-  $('#recoveryText').textContent = `${recoverable.length} incomplete ${recoverable.length === 1 ? 'upload is' : 'uploads are'} saved on this phone. Select the same source files to resume.`;
+  $('#recoveryText').textContent = `${recoverable.length} incomplete ${recoverable.length === 1 ? 'upload is' : 'uploads are'} saved on the host device. Select the same source files to resume.`;
   const list = $('#recoveryList');
   list.replaceChildren();
   for (const transfer of recoverable.slice(0, 4)) {
@@ -444,7 +469,9 @@ function connectEventStream() {
 }
 
 async function sendPresence() {
-  const kind = /iPad|Tablet/i.test(navigator.userAgent) ? 'tablet' : /Android|iPhone|iPod/i.test(navigator.userAgent) ? 'mobile' : /Windows|Macintosh|Linux/i.test(navigator.userAgent) ? 'desktop' : 'other';
+  const ua = navigator.userAgent || '';
+  const isIPad = /iPad/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+  const kind = isIPad || /Tablet/i.test(ua) ? 'tablet' : /Android|iPhone|iPod/i.test(ua) ? 'mobile' : /Windows|Macintosh|Linux/i.test(ua) ? 'desktop' : 'other';
   const result = await api('/api/presence', {
     method: 'POST',
     body: JSON.stringify({ deviceId, name: deviceName, kind }),
@@ -481,11 +508,11 @@ function openPreview(file) {
 }
 
 async function deleteFile(file) {
-  if (!window.confirm(`Delete “${file.relativePath || file.originalName}” from this phone?`)) return;
+  if (!window.confirm(`Delete “${file.relativePath || file.originalName}” from this PocketBeam library?`)) return;
   try {
     await api(`/api/files/${encodeURIComponent(file.id)}`, { method: 'DELETE' });
     await refreshData();
-    showToast('File deleted from this phone');
+    showToast('File deleted from the PocketBeam library');
   } catch (error) { showToast(error.message); }
 }
 
@@ -565,7 +592,7 @@ function renderTransferQueue() {
       const remaining = Math.max(0, task.file.size - taskLoadedBytes(task));
       right.textContent = `${formatBytes(task.speedBps)}/s · ${formatDuration(remaining / task.speedBps)}`;
     } else if (task.state === 'failed') right.textContent = task.error || 'Retry available';
-    else if (task.state === 'completed') right.textContent = 'Saved to this phone';
+    else if (task.state === 'completed') right.textContent = 'Saved to the host device';
     else if (task.state === 'paused') right.textContent = 'Waiting to resume';
     else right.textContent = task.state === 'pending' ? 'In queue' : 'Preparing transfer';
     meta.append(left, right);
@@ -895,7 +922,7 @@ async function chooseFolder() {
     }
   }
   if (!('webkitdirectory' in folderInput)) {
-    showToast('This browser does not provide a folder picker. Open the pairing link in an up-to-date Chrome or Firefox browser.');
+    showToast('Folder selection is not available in this browser. Select files individually or use a desktop browser with folder-picker support.');
     return;
   }
   folderInput.click();
@@ -908,7 +935,7 @@ function handleFolderSelection(fileList) {
   // return a flat file selection. Do not silently discard the folder paths.
   if (files.some((file) => !file.webkitRelativePath)) {
     folderInput.value = '';
-    showToast('This browser opened a file picker, not a folder picker. Try the latest Chrome or Firefox for Android. Nothing was uploaded.');
+    showToast('This browser opened a file picker, not a folder picker. Nothing was uploaded. Select files individually or try a browser with folder-picker support.');
     return;
   }
   uploadFiles(files);
@@ -961,6 +988,13 @@ $('#pairForm').addEventListener('submit', (event) => {
   acceptPairingKey($('#pairKeyInput').value);
 });
 $('#copyConnectButton').addEventListener('click', () => copyText(pairedUrl()));
+$('#showQrButton').addEventListener('click', () => {
+  const panel = $('#pairQrPanel');
+  panel.hidden = !panel.hidden;
+  $('#showQrButton').setAttribute('aria-expanded', String(!panel.hidden));
+  $('#showQrButton').textContent = panel.hidden ? 'Show QR code' : 'Hide QR code';
+  if (!panel.hidden) renderPairQr();
+});
 $('#refreshButton').addEventListener('click', () => refreshData().then(() => { updateHostStatus('online', 'Connected'); showToast('Session refreshed'); }).catch((error) => showToast(error.message)));
 $('#fileSearch').addEventListener('input', renderFiles);
 $('#clipboardForm').addEventListener('submit', shareClipboard);
@@ -989,7 +1023,7 @@ dropzone.addEventListener('click', (event) => { if (!event.target.closest('butto
 fileInput.addEventListener('change', () => uploadFiles(fileInput.files));
 folderInput.addEventListener('change', () => handleFolderSelection(folderInput.files));
 if (!('webkitdirectory' in folderInput) && !(window.isSecureContext && typeof window.showDirectoryPicker === 'function')) {
-  $('#folderPickerNote').textContent = 'This browser does not provide folder selection. Open PocketBeam in an up-to-date Chrome or Firefox browser; file selection will continue to work here.';
+  $('#folderPickerNote').textContent = 'Folder selection is not available in this browser. You can still select individual files; desktop Chromium browsers generally provide the widest folder-picker support.';
 }
 for (const eventName of ['dragenter', 'dragover']) dropzone.addEventListener(eventName, (event) => { event.preventDefault(); dropzone.classList.add('dragging'); });
 for (const eventName of ['dragleave', 'drop']) dropzone.addEventListener(eventName, (event) => { event.preventDefault(); dropzone.classList.remove('dragging'); });
