@@ -47,7 +47,7 @@ PocketBeam has two roles:
 2. Extract the ZIP to a folder you can write to, such as Documents.
 3. Open the extracted folder.
 4. Double-click **`Start-PocketBeam.bat`**.
-5. On first use, PocketBeam downloads a user-local Node.js LTS runtime if Node.js 20 or newer is not already installed. No administrator access is required.
+5. On first use, PocketBeam downloads a user-local Node.js LTS runtime if Node.js 22 or newer is not already installed. No administrator access is required.
 6. Your browser opens automatically. Keep the launcher window open while PocketBeam is in use.
 
 When Windows Firewall asks, allow PocketBeam on **Private networks only** if you want other devices on your home Wi-Fi or hotspot to connect. Do not enable public-network access.
@@ -62,7 +62,7 @@ When Windows Firewall asks, allow PocketBeam on **Private networks only** if you
 bash start-pocketbeam.sh
 ```
 
-If Node.js 20 or newer is not installed, the launcher downloads the current Node.js LTS runtime into your user cache. It does not use `sudo` or change system-wide packages.
+If Node.js 22 or newer is not installed, the launcher downloads the current Node.js LTS runtime into your user cache. It does not use `sudo` or change system-wide packages.
 
 The launcher opens your browser when a desktop browser is available. Keep the terminal open while transferring files.
 
@@ -230,7 +230,7 @@ PocketBeam uses Node.js built-in modules on the server and vanilla browser JavaS
 
 ### Requirements
 
-- Node.js 20 or newer
+- Node.js 22 or newer
 - Git (optional; needed for cloning and the Android updater)
 - A modern browser
 
@@ -266,7 +266,7 @@ PocketBeam/
 └── README.md
 ```
 
-Run `npm test` before submitting changes. CI tests Node.js 20, 22 and 24 on Windows, Linux and macOS.
+Run `npm test` before submitting changes. CI tests Node.js 22+, 22 and 24 on Windows, Linux and macOS.
 
 ## License
 
