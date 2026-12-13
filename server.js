@@ -887,14 +887,9 @@ async function main() {
     console.log(`  File limit    : ${Number.isFinite(instance.maxFileBytes) ? `${formatBytes(instance.maxFileBytes)} per file` : 'No app cap (available storage / filesystem bound)'}`);
     console.log(`  Chunk size    : ${formatBytes(instance.chunkSize)}`);
     console.log(`  Data folder   : ${instance.dataDir}`);
-    console.log('\n  Scan this QR from another device (same Wi-Fi):');
-    if (primaryIp) {
-      const qr = spawnSync('qrencode', ['-t', 'ANSIUTF8', '-m', '1', shareUrl], { encoding: 'utf8' });
-      if (qr.status === 0 && qr.stdout) process.stdout.write(qr.stdout);
-      else console.log('  Optional QR support: pkg install qrencode');
-    } else {
-      console.log('  Connect the phone to Wi-Fi, then restart PocketBeam to show its LAN QR.');
-    }
+    console.log('\n  QR code       : Open the PocketBeam page; its private QR appears automatically.');
+    console.log('  Scan it from another device on the same Wi-Fi or hotspot.');
+    if (!primaryIp) console.log('  No LAN IP detected yet. Connect to Wi-Fi or a hotspot and refresh the page.');
     console.log('\n  Keep this PocketBeam window or terminal open while transferring.');
     console.log('  Press Ctrl+C to stop. Existing files remain in the data folder.\n');
     if (process.env.TERMUX_VERSION && process.env.POCKETBEAM_NO_OPEN !== '1') {
