@@ -876,12 +876,12 @@ async function main() {
     const lan = getLanAddresses();
     const primaryIp = lan[0]?.address;
     const localUrl = `http://127.0.0.1:${address.port}/#${instance.token}`;
-    const shareUrl = primaryIp ? `http://${primaryIp}:${address.port}/#${instance.token}` : `http://YOUR-PHONE-IP:${address.port}/#${instance.token}`;
+    const shareUrl = primaryIp ? `http://${primaryIp}:${address.port}/#${instance.token}` : `http://YOUR-DEVICE-IP:${address.port}/#${instance.token}`;
 
     console.log('\n┌────────────────────────────────────────────────────┐');
     console.log(`│  POCKETBEAM  •  PRIVATE LOCAL FILE BRIDGE  v${VERSION}  │`);
     console.log('└────────────────────────────────────────────────────┘');
-    console.log(`\n  Phone browser : ${localUrl}`);
+    console.log(`\n  This device   : ${localUrl}`);
     console.log(`  Pairing link  : ${shareUrl}`);
     console.log(`  Session key   : ${instance.token}`);
     console.log(`  File limit    : ${Number.isFinite(instance.maxFileBytes) ? `${formatBytes(instance.maxFileBytes)} per file` : 'No app cap (available storage / filesystem bound)'}`);
@@ -895,7 +895,7 @@ async function main() {
     } else {
       console.log('  Connect the phone to Wi-Fi, then restart PocketBeam to show its LAN QR.');
     }
-    console.log('\n  Keep this Termux session open while transferring.');
+    console.log('\n  Keep this PocketBeam window or terminal open while transferring.');
     console.log('  Press Ctrl+C to stop. Existing files remain in the data folder.\n');
     if (process.env.TERMUX_VERSION && process.env.POCKETBEAM_NO_OPEN !== '1') {
       spawnSync('termux-open-url', [localUrl], { stdio: 'ignore' });
