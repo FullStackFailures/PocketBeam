@@ -8,7 +8,7 @@
   "scripts": {
     "start": "node server.js",
     "start:linux": "bash start-pocketbeam.sh",
-    "test": "node --test",
+    "test": "node --test test/server.test.js test/platform-readiness.test.js",
     "check": "node --check server.js && node --check public/app.js && node --test"
   },
   "engines": {
