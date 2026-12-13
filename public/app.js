@@ -1,7 +1,7 @@
 'use strict';
 
 const $ = (selector) => document.querySelector(selector);
-const tokenStorageKey = 'pocketbeam.session.v3';
+const tokenStorageKey = 'pocketbeam.session.v2';
 const deviceIdStorageKey = 'pocketbeam.device-id.v2';
 const deviceNameStorageKey = 'pocketbeam.device-name.v2';
 const routeToken = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
