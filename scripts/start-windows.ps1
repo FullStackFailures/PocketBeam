@@ -13,8 +13,8 @@ function Get-NodeMajorVersion([string]$NodePath) {
 
 $NodeCommand = Get-Command node -ErrorAction SilentlyContinue
 $NodePath = if ($NodeCommand) { $NodeCommand.Source } else { $null }
-if (-not $NodePath -or (Get-NodeMajorVersion $NodePath) -lt 20) {
-    Write-Host "PocketBeam needs Node.js 20 or newer. Downloading the current Node.js LTS runtime for this user..." -ForegroundColor Cyan
+if (-not $NodePath -or (Get-NodeMajorVersion $NodePath) -lt 22) {
+    Write-Host "PocketBeam needs Node.js 22 or newer. Downloading the current Node.js LTS runtime for this user..." -ForegroundColor Cyan
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
     $Architecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
