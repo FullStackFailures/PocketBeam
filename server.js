@@ -11,7 +11,7 @@ const { pipeline } = require('node:stream/promises');
 const { spawn, spawnSync } = require('node:child_process');
 
 const APP_NAME = 'PocketBeam';
-const VERSION = '3.2.0';
+const VERSION = '3.2.1';
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const DEFAULT_PORT = Number.parseInt(process.env.PORT || '8787', 10);
@@ -26,6 +26,7 @@ const MAX_FILE_BYTES = DEFAULT_MAX_MB > 0 ? DEFAULT_MAX_MB * 1024 * 1024 : Infin
 const DEFAULT_CHUNK_SIZE = 4 * 1024 * 1024;
 const DEFAULT_TRANSFER_TTL_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PRESENCE_TTL_MS = 45 * 1000;
+const jsonWriteLocks = new Map();
 function directoryHasFiles(directory) {
   try {
     return fs.readdirSync(directory).some((name) => !name.startsWith('.'));
@@ -207,10 +208,47 @@ async function readJson(filePath) {
   }
 }
 
-async function writeJsonAtomic(filePath, value) {
-  const tempPath = `${filePath}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-  await fsp.writeFile(tempPath, JSON.stringify(value, null, 2), { mode: 0o600 });
-  await fsp.rename(tempPath, filePath);
+async function renameWithRetry(sourcePath, destinationPath, io = fsp) {
+  const retryable = new Set(['EPERM', 'EACCES', 'EBUSY']);
+  const maxAttempts = process.platform === 'win32' ? 7 : 4;
+  let lastError;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      await io.rename(sourcePath, destinationPath);
+      return;
+    } catch (error) {
+      lastError = error;
+      if (!retryable.has(error.code) || attempt === maxAttempts - 1) throw error;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(25 * (2 ** attempt), 250)));
+    }
+  }
+  throw lastError;
+}
+
+async function writeJsonAtomic(filePath, value, io = fsp) {
+  const lockKey = path.resolve(filePath);
+  const previous = jsonWriteLocks.get(lockKey) || Promise.resolve();
+  let release;
+  const current = new Promise((resolve) => { release = resolve; });
+  jsonWriteLocks.set(lockKey, current);
+  await previous.catch(() => {});
+
+  const tempPath = `${filePath}.${crypto.randomBytes(8).toString('hex')}.tmp`;
+  try {
+    const handle = await io.open(tempPath, 'wx', 0o600);
+    try {
+      await handle.writeFile(JSON.stringify(value, null, 2));
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await renameWithRetry(tempPath, filePath, io);
+  } finally {
+    await io.rm(tempPath, { force: true }).catch(() => {});
+    release();
+    if (jsonWriteLocks.get(lockKey) === current) jsonWriteLocks.delete(lockKey);
+  }
 }
 
 function parseByteRange(header, size) {
@@ -1132,6 +1170,6 @@ async function main() {
   }
 }
 
-module.exports = { createPocketBeamServer, getLanAddresses, safeFilename, safeRelativePath, safeMime, parseByteRange, formatBytes };
+module.exports = { createPocketBeamServer, getLanAddresses, safeFilename, safeRelativePath, safeMime, parseByteRange, formatBytes, writeJsonAtomic };
 
 if (require.main === module) main();
