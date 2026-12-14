@@ -94,8 +94,8 @@ kbd { font: 500 11px var(--font-mono); }
 .bar { position: sticky; top: 0; z-index: 30; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); padding-top: env(safe-area-inset-top, 0); }
 .bar-inner { max-width: 1240px; margin: 0 auto; height: var(--bar-h); padding: 0 24px; display: flex; align-items: center; gap: 28px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; }
-.brand-mark { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: var(--ink); color: var(--bg); }
-.brand-mark svg, .gate-mark svg { width: 22px; height: 22px; stroke-width: 2.2; }
+.brand-mark { display: block; width: 30px; height: 30px; flex: 0 0 30px; border-radius: 8px; object-fit: contain; }
+.gate-mark svg { width: 22px; height: 22px; stroke-width: 2.2; }
 .mark-dot { fill: var(--accent); stroke: none; }
 .brand-name { font: 700 19px/1 var(--font-display); letter-spacing: -.02em; }
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## Branding consistency — 2026-12-14
+
+- Unified the website header, browser favicon, PWA icon and README artwork on the same `public/icon.svg` asset.
+- Standardized the mark to a warm cream tile, orange beam dot and dark arrow; the mark no longer reverses colors with the selected website theme.
+- Versioned the service-worker cache so previously cached branding is refreshed.
+
+
 ## 3.2.2 — 2026-12-14
 
 - Removed the unreliable browser folder picker. Some Android browser/file-picker combinations returned a zero-byte directory placeholder instead of the files inside it; multi-file selection and drag-and-drop remain available.

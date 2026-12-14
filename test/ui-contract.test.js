@@ -184,3 +184,22 @@ test('default data follows the launch working directory and preserves legacy lib
   assert.match(windows, /Set-Location \$ProjectRoot/);
   assert.match(linux, /cd "\$PROJECT_ROOT"/);
 });
+
+test('header, favicon, PWA icon and README all use the canonical PocketBeam logo', async () => {
+  const html = await read('public/index.html');
+  const manifest = JSON.parse(await read('public/manifest.webmanifest'));
+  const readme = await read('README.md');
+  const svg = await read('public/icon.svg');
+  const css = await read('public/styles.css');
+  const worker = await read('public/sw.js');
+
+  assert.match(html, /<img class="brand-mark" src="\/icon\.svg" alt="" aria-hidden="true">/);
+  assert.match(html, /rel="icon" href="\/icon\.svg"/);
+  assert.equal(manifest.icons[0].src, '/icon.svg');
+  assert.match(readme, /src="public\/icon\.svg"/);
+  assert.match(svg, /fill="#f3f0e8"/);
+  assert.match(svg, /fill="#ff7a3d"/);
+  assert.match(svg, /stroke="#17150f"/);
+  assert.match(css, /\.brand-mark \{ display: block; width: 30px; height: 30px; flex: 0 0 30px;/);
+  assert.match(worker, /pocketbeam-static-v3-2-2-brand1/);
+});
