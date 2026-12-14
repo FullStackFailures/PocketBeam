@@ -11,7 +11,7 @@ const { pipeline } = require('node:stream/promises');
 const { spawn, spawnSync } = require('node:child_process');
 
 const APP_NAME = 'PocketBeam';
-const VERSION = '3.0.4';
+const VERSION = '3.0.5';
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const DEFAULT_PORT = Number.parseInt(process.env.PORT || '8787', 10);

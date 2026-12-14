@@ -1,6 +1,6 @@
 'use strict';
-const CACHE = 'pocketbeam-static-v3-0-4';
-const ASSETS = ['/', '/styles.css', '/app.js', '/manifest.webmanifest', '/icon.svg', '/vendor/qrcode-generator.js'];
+const CACHE = 'pocketbeam-static-v3-0-5';
+const ASSETS = ['/', '/styles.css', '/theme-init.js', '/app.js', '/manifest.webmanifest', '/icon.svg', '/vendor/qrcode-generator.js'];
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
 });

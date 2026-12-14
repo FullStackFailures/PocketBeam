@@ -150,6 +150,14 @@ You can also use **Copy link** and send the link privately. The link contains th
 
 All devices must be able to reach the host over the same local network. Guest Wi-Fi networks with client isolation may prevent devices from connecting.
 
+## Appearance
+
+PocketBeam follows your device's light or dark appearance the first time it opens. Use the sun/moon control in the top bar to switch immediately, or open **Theme preferences** to choose **Device default**, **Light**, or **Dark**. Your explicit choice is stored in this browser; selecting Device default returns to the operating system setting.
+
+## Appearance
+
+PocketBeam follows your device's light or dark appearance the first time it opens. Use the sun/moon control in the top bar to switch immediately, or open **Theme preferences** to choose **Device default**, **Light**, or **Dark**. Your explicit choice is stored in this browser; selecting Device default returns to the operating system setting.
+
 ## Features
 
 - **File transfers:** send multiple files from modern desktop and mobile browsers.

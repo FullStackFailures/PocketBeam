@@ -1,6 +1,81 @@
 'use strict';
 
 const $ = (selector) => document.querySelector(selector);
+const themeStorageKey = 'pocketbeam.theme-mode.v1';
+
+function initThemeController() {
+  const root = document.documentElement;
+  const toggle = $('#themeToggleButton');
+  const menu = $('#themeMenu');
+  const modeButtons = [...document.querySelectorAll('[data-theme-mode]')];
+  const media = typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-color-scheme: dark)')
+    : null;
+  let mode = ['system', 'light', 'dark'].includes(root.dataset.themeMode)
+    ? root.dataset.themeMode
+    : 'system';
+
+  function applyMode(nextMode, persist = false) {
+    if (!['system', 'light', 'dark'].includes(nextMode)) return;
+    mode = nextMode;
+    const theme = mode === 'system' ? (media?.matches ? 'dark' : 'light') : mode;
+    root.dataset.theme = theme;
+    root.dataset.themeMode = mode;
+    root.style.colorScheme = theme;
+
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+    if (themeColor) themeColor.content = theme === 'dark' ? '#0b141c' : '#f5f8fa';
+
+    if (toggle) {
+      toggle.setAttribute('aria-pressed', String(theme === 'dark'));
+      toggle.setAttribute('aria-label', theme === 'dark' ? 'Dark theme enabled. Switch to light theme' : 'Light theme enabled. Switch to dark theme');
+      toggle.title = theme === 'dark' ? 'Dark theme · switch to light' : 'Light theme · switch to dark';
+      toggle.innerHTML = theme === 'dark'
+        ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
+        : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 15.2A8.7 8.7 0 0 1 8.8 3.5 8.8 8.8 0 1 0 20.5 15.2Z"/></svg>';
+    }
+
+    for (const button of modeButtons) {
+      button.setAttribute('aria-pressed', String(button.dataset.themeMode === mode));
+    }
+
+    if (persist) {
+      try {
+        if (mode === 'system') localStorage.removeItem(themeStorageKey);
+        else localStorage.setItem(themeStorageKey, mode);
+      } catch {
+        // The current tab still changes theme when persistence is unavailable.
+      }
+    }
+  }
+
+  toggle?.addEventListener('click', () => {
+    const currentTheme = root.dataset.theme === 'dark' ? 'dark' : 'light';
+    applyMode(currentTheme === 'dark' ? 'light' : 'dark', true);
+  });
+
+  for (const button of modeButtons) {
+    button.addEventListener('click', () => {
+      applyMode(button.dataset.themeMode, true);
+      if (menu) menu.open = false;
+    });
+  }
+
+  if (media?.addEventListener) {
+    media.addEventListener('change', () => {
+      if (mode === 'system') applyMode('system');
+    });
+  } else if (media?.addListener) {
+    media.addListener(() => {
+      if (mode === 'system') applyMode('system');
+    });
+  }
+
+  applyMode(mode);
+}
+
+initThemeController();
+
 const tokenStorageKey = 'pocketbeam.session.v2';
 const deviceIdStorageKey = 'pocketbeam.device-id.v2';
 const deviceNameStorageKey = 'pocketbeam.device-name.v2';
