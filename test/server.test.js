@@ -6,13 +6,36 @@ const os = require('node:os');
 const http = require('node:http');
 const path = require('node:path');
 const fs = require('node:fs/promises');
-const { createPocketBeamServer, getLanAddresses, safeFilename, safeRelativePath, safeMime, parseByteRange, formatBytes } = require('../server');
+const { createPocketBeamServer, getLanAddresses, safeFilename, safeRelativePath, safeMime, parseByteRange, formatBytes, writeJsonAtomic } = require('../server');
 
 test('filename and MIME sanitizers reject unsafe input', () => {
   assert.equal(safeFilename('../../hello?.txt'), 'hello_.txt');
   assert.equal(safeFilename(''), 'file');
   assert.equal(safeMime('IMAGE/PNG; charset=utf-8'), 'image/png');
   assert.equal(safeMime('nonsense'), 'application/octet-stream');
+});
+
+test('atomic JSON writes retry transient Windows rename locks and leave valid JSON', async (t) => {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'pocketbeam-json-retry-'));
+  const target = path.join(tempDir, 'manifest.json');
+  let attempts = 0;
+  const io = {
+    open: (...args) => fs.open(...args),
+    rm: (...args) => fs.rm(...args),
+    rename: async (...args) => {
+      attempts += 1;
+      if (attempts < 3) throw Object.assign(new Error('The process cannot access the file.'), { code: 'EPERM' });
+      return fs.rename(...args);
+    },
+  };
+  t.after(() => fs.rm(tempDir, { recursive: true, force: true }));
+
+  await writeJsonAtomic(target, { id: 'transfer-1', updatedAt: '2026-12-14T12:00:00.000Z' }, io);
+  assert.equal(attempts, 3);
+  assert.deepEqual(JSON.parse(await fs.readFile(target, 'utf8')), {
+    id: 'transfer-1', updatedAt: '2026-12-14T12:00:00.000Z',
+  });
+  assert.deepEqual((await fs.readdir(tempDir)).sort(), ['manifest.json']);
 });
 
 test('LAN address discovery prioritises Wi-Fi and physical adapters over virtual adapters', () => {
@@ -203,6 +226,34 @@ test('resumable transfers assemble chunks, preserve folder paths and support Ran
   assert.equal(await range.text(), 'bcde');
   const pending = await fetch(`${base}/api/transfers`, { headers });
   assert.deepEqual((await pending.json()).transfers, []);
+});
+
+test('parallel chunks serialize updates to a shared transfer manifest', async (t) => {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'pocketbeam-parallel-manifest-'));
+  const app = createPocketBeamServer({ host: '127.0.0.1', port: 0, dataDir: tempDir, chunkSize: 1024 });
+  const address = await app.listen();
+  const base = `http://127.0.0.1:${address.port}`;
+  const headers = { Authorization: `Bearer ${app.token}` };
+  t.after(async () => {
+    await app.close();
+    await fs.rm(tempDir, { recursive: true, force: true });
+  });
+
+  const chunkCount = 24;
+  const created = await fetch(`${base}/api/transfers`, {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'parallel.bin', size: chunkCount * 1024 }),
+  });
+  assert.equal(created.status, 201);
+  const transfer = (await created.json()).transfer;
+  const results = await Promise.all(Array.from({ length: chunkCount }, (_, index) => fetch(
+    `${base}/api/transfers/${transfer.id}/chunks/${index}`,
+    { method: 'PUT', headers, body: Buffer.alloc(1024, index) },
+  )));
+  assert.ok(results.every((response) => response.status === 200));
+
+  const state = await fetch(`${base}/api/transfers/${transfer.id}`, { headers });
+  assert.deepEqual((await state.json()).transfer.uploadedChunks, Array.from({ length: chunkCount }, (_, index) => index));
 });
 
 test('in-flight chunk writes stay invisible to transfer scans until atomically complete', async (t) => {
