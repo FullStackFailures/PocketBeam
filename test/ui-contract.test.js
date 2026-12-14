@@ -73,15 +73,24 @@ test('device UI distinguishes the localhost owner from numbered LAN peers', asyn
   assert.match(app, /device\.role === 'owner'/);
 });
 
-test('pause aborts active chunk requests and retry recovery does not spend retry budget', async () => {
+test('pause drains only active chunks and retry recovery does not spend retry budget', async () => {
   const app = await read('public/app.js');
   const server = await read('server.js');
-  assert.match(app, /xhr\.__pocketbeamPauseAbort = true/);
-  assert.match(app, /if \(task\.paused\) \{/);
+  const pause = app.slice(app.indexOf('function pauseTask(task) {'), app.indexOf('function resumeTask(task) {'));
+  const progress = app.slice(app.indexOf("xhr.upload.addEventListener('progress'"), app.indexOf("xhr.addEventListener('load'"));
+  assert.match(pause, /xhr\.__pocketbeamPauseAbort = true/);
+  assert.match(pause, /xhr\.abort\(\)/);
+  assert.match(pause, /task\.activeXhrs\.size \? 'pausing' : 'paused'/);
+  assert.match(app, /function settlePauseWhenDrained\(task\)/);
+  assert.match(app, /if \(task\.paused \|\| error\.code === 'UPLOAD_PAUSED'\) \{/);
+  assert.match(progress, /updateTransferProgress\(task\)/);
+  assert.doesNotMatch(progress, /renderTransferQueue\(\)/);
+  assert.match(app, /await waitIfPaused\(task\);\s+if \(task\.cancelled\) throw new Error\('Transfer cancelled.'\);\s+task\.state = 'finalizing'/);
+  assert.match(app, /await task\.runPromise\.catch/);
   assert.match(app, /let failures = 0/);
   assert.match(app, /completeTransferWithRecovery/);
   assert.match(app, /task\.state = 'finalizing'/);
-  assert.match(app, /\['completed', 'cancelled', 'finalizing'\]\.includes\(task\.state\)/);
+  assert.match(app, /\['completed', 'cancelled', 'cancelling', 'finalizing'\]\.includes\(task\.state\)/);
   assert.match(app, /const latest = await api\('\/api\/transfers'\)/);
   assert.match(app, /const recoverable = allTransfers/);
   assert.doesNotMatch(app, /transfer\.totalChunks > \(transfer\.uploadedChunks \|\| \[\]\)\.length/);
@@ -89,13 +98,23 @@ test('pause aborts active chunk requests and retry recovery does not spend retry
   assert.match(server, /await fsp\.rename\(tempPath, chunkPath\)/);
 });
 
+test('transfer progress updates existing rows and the queue cannot overflow its column', async () => {
+  const app = await read('public/app.js');
+  const css = await read('public/styles.css');
+  assert.match(app, /row\.dataset\.taskId = task\.id/);
+  assert.match(app, /function updateTransferProgress\(task\)/);
+  assert.match(css, /\.transfer-queue-wrap, \.transfer-queue, \.transfer-row \{ width: 100%; max-width: 100%; min-width: 0; \}/);
+  assert.match(css, /\.transfer-row-top \{[^}]*min-width: 0/);
+  assert.match(css, /\.transfer-main \{ min-width: 0; flex: 1 1 auto; overflow: hidden; \}/);
+});
+
 test('the service worker cache is versioned for the current app release', async () => {
   const html = await read('public/index.html');
   const worker = await read('public/sw.js');
   const pkg = JSON.parse(await read('package.json'));
-  assert.equal(pkg.version, '3.2.0');
-  assert.match(html, /PocketBeam <b>3\.2\.0<\/b>/);
-  assert.match(worker, /pocketbeam-static-v3-2-0/);
+  assert.equal(pkg.version, '3.2.1');
+  assert.match(html, /PocketBeam <b>3\.2\.1<\/b>/);
+  assert.match(worker, /pocketbeam-static-v3-2-1/);
 });
 
 test('appearance follows the operating system by default and supports saved theme choices', async () => {
