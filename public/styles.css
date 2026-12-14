@@ -202,13 +202,14 @@ h1 { font: 700 clamp(2rem, 1.2rem + 2.6vw, 3rem)/1.02 var(--font-display); lette
 .transfer-queue-wrap { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
 .queue-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
 .queue-heading strong { font: 600 15px var(--font-body); }
+.transfer-queue-wrap, .transfer-queue, .transfer-row { width: 100%; max-width: 100%; min-width: 0; }
 .transfer-queue { display: grid; gap: 10px; }
-.transfer-row { padding: 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg); display: grid; gap: 10px; }
-.transfer-row-top { display: flex; align-items: center; gap: 12px; }
-.transfer-main { min-width: 0; flex: 1; }
-.transfer-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.transfer-path { font: 400 12px var(--font-mono); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.transfer-state { flex: none; padding: 3px 9px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); font: 500 11.5px var(--font-body); }
+.transfer-row { padding: 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg); display: grid; gap: 10px; overflow: hidden; }
+.transfer-row-top { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; }
+.transfer-main { min-width: 0; flex: 1 1 auto; overflow: hidden; }
+.transfer-name { min-width: 0; max-width: 100%; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.transfer-path { min-width: 0; max-width: 100%; font: 400 12px var(--font-mono); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.transfer-state { flex: none; max-width: 42%; padding: 3px 9px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); font: 500 11.5px var(--font-body); text-align: right; overflow-wrap: anywhere; }
 .transfer-state[data-state="uploading"], .transfer-state[data-state="starting"] { background: var(--accent-soft); color: var(--accent-text); }
 .transfer-state[data-state="completed"] { background: color-mix(in srgb, var(--good) 16%, transparent); color: var(--good); }
 .transfer-state[data-state="failed"] { background: var(--danger-soft); color: var(--danger); }
@@ -216,8 +217,10 @@ h1 { font: 700 clamp(2rem, 1.2rem + 2.6vw, 3rem)/1.02 var(--font-display); lette
 .transfer-progress-line span { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width .3s var(--ease); }
 .transfer-row:has([data-state="completed"]) .transfer-progress-line span { background: var(--good); }
 .transfer-row:has([data-state="failed"]) .transfer-progress-line span { background: var(--danger); }
-.transfer-meta { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font: 400 12px var(--font-mono); color: var(--ink-3); }
-.transfer-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.transfer-meta { display: flex; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; min-width: 0; font: 400 12px var(--font-mono); color: var(--ink-3); }
+.transfer-meta > span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.transfer-meta-detail { margin-left: auto; text-align: right; }
+.transfer-controls { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .transfer-control { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); font-size: 13px; font-weight: 600; }
 .transfer-control svg { width: 15px; height: 15px; }
 .transfer-control:hover { background: var(--surface-2); }
