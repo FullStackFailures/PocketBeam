@@ -14,13 +14,16 @@
 
 ## What is PocketBeam?
 
-PocketBeam 3.2 is a private, host-based file-transfer workspace. One device runs the Node.js server and stores the library; other devices join from a browser on the same Wi-Fi network or personal hotspot.
+PocketBeam 3.2.1 is a private, host-based file-transfer workspace. One device runs the Node.js server and stores the library; other devices join from a browser on the same Wi-Fi network or personal hotspot.
 
 Send files and folders, resume interrupted uploads, browse and download the host library, preview supported file types, and share text or links. Files stay on the host device — PocketBeam does not upload them to a PocketBeam cloud service.
 
 **No account, cloud drive, subscription or remote file relay is required.**
 
 ## The workspace
+
+PocketBeam 3.2.1 hardens Windows transfer-manifest writes: writes to the same manifest are serialized, flushed to disk, and retried when Windows temporarily denies an atomic rename. Upload progress now updates existing transfer rows rather than rebuilding their controls, keeping Pause and Cancel clickable while a file is moving.
+
 
 The redesigned single-page interface is organised around four sections in the top navigation:
 
@@ -140,7 +143,7 @@ All devices must be able to reach the host over the same local network. Guest Wi
 
 - **Multi-file transfers:** upload several files from modern desktop and mobile browsers.
 - **Resumable uploads:** files are transferred in 4 MiB chunks, with up to three chunks uploaded in parallel per file. Interrupted transfers can continue when the same source files are selected again.
-- **Pause and resume:** pausing aborts in-flight chunk requests cleanly. A paused chunk is retried after resume without consuming the transient-network retry budget.
+- **Pause and resume:** Pause stops scheduling new chunks and aborts active chunk requests. The host discards incomplete staged chunks; Resume retries those chunks while keeping already verified chunks.
 - **Recovery checks:** the client re-reads the host's confirmed chunk list and retries any chunks the host reports as missing before it marks a transfer complete. Completion requests are idempotent, so retrying after a lost response does not create a duplicate library file.
 - **Atomic chunk storage:** chunks are staged under temporary names and published only after their full size is verified, so a status refresh cannot delete a partially written chunk. Assembly checkpoints preserve the verified prefix while reclaiming source chunks in 16-chunk batches; only the active batch needs temporary extra space.
 - **Folder uploads:** supported directory pickers preserve relative folder paths. Unsupported browsers can still upload individual files.
@@ -228,6 +231,8 @@ Read [SECURITY.md](SECURITY.md) for the security model and [PRIVACY.md](PRIVACY.
 - Select the same source file to continue its verified chunks; the filename/path, size and last-modified time must match the pending transfer.
 - Make sure the host has enough free storage for the incoming file and one assembly batch. PocketBeam checkpoints synced groups of 16 chunks; after a checkpoint, their source chunks can be reclaimed. If assembly stops, the last durable checkpoint is reused and the active batch is retained for retry.
 - If the host reports missing chunks, PocketBeam rechecks and retries those chunks automatically before reporting a final failure.
+- Pause stops new chunk scheduling, aborts in-flight requests, and retries interrupted chunks after Resume; already verified chunks remain saved. Cancel stops the workers and removes the incomplete transfer from the host.
+- On Windows, PocketBeam retries short-lived manifest rename locks. Repeated file-access errors should be checked against host data-folder permissions and Windows Security / antivirus activity.
 
 **Folder selection is unavailable**
 
