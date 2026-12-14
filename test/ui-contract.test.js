@@ -46,52 +46,32 @@ test('pairing UI exposes alternate adapters and refreshes both the link and QR',
   assert.match(app, /qr\.addData\(pairedUrl\(\)\)/);
 });
 
-test('appearance defaults to the operating system and supports persistent light, dark and system modes', async () => {
+test('appearance follows the operating system by default and supports saved theme choices', async () => {
   const html = await read('public/index.html');
   const app = await read('public/app.js');
   const boot = await read('public/theme-init.js');
   const css = await read('public/styles.css');
   const worker = await read('public/sw.js');
 
-  assert.match(html, /<script src="\\/theme-init\\.js"><\\/script>/);
-  assert.match(html, /id="themeToggleButton"/);
-  assert.match(html, /id="themeMenu"/);
-  assert.match(html, /data-theme-mode="system"/);
-  assert.match(html, /data-theme-mode="light"/);
-  assert.match(html, /data-theme-mode="dark"/);
-  assert.match(boot, /prefers-color-scheme: dark/);
-  assert.match(boot, /localStorage\\.getItem/);
-  assert.match(app, /function initThemeController\\(/);
-  assert.match(app, /themeStorageKey/);
-  assert.match(app, /toggle\\?\\.addEventListener\\('click'/);
-  assert.match(app, /applyMode\\('system'\\)/);
-  assert.match(css, /:root\\[data-theme="dark"\\]/);
-  assert.match(css, /:root\\[data-theme="light"\\]/);
-  assert.match(worker, /\\/theme-init\\.js/);
-});
+  assert.ok(html.includes('<script src="/theme-init.js"></script>'));
+  assert.ok(html.includes('id="themeToggleButton"'));
+  assert.ok(html.includes('id="themeMenu"'));
+  assert.ok(html.includes('data-theme-mode="system"'));
+  assert.ok(html.includes('data-theme-mode="light"'));
+  assert.ok(html.includes('data-theme-mode="dark"'));
+  assert.ok(html.includes('<h1 id="pageTitle">Your devices, in sync.</h1>'));
 
-test('appearance defaults to the operating system and supports persistent light, dark and system modes', async () => {
-  const html = await read('public/index.html');
-  const app = await read('public/app.js');
-  const boot = await read('public/theme-init.js');
-  const css = await read('public/styles.css');
-  const worker = await read('public/sw.js');
+  assert.ok(boot.includes("prefers-color-scheme: dark"));
+  assert.ok(boot.includes("localStorage.getItem"));
+  assert.ok(boot.includes("root.dataset.themeMode = mode"));
+  assert.ok(app.includes("function initThemeController()"));
+  assert.ok(app.includes("toggle?.addEventListener('click'"));
+  assert.ok(app.includes("applyMode('system')"));
+  assert.ok(app.includes("localStorage.removeItem(themeStorageKey)"));
 
-  assert.match(html, /<script src="\\/theme-init\\.js"><\\/script>/);
-  assert.match(html, /id="themeToggleButton"/);
-  assert.match(html, /id="themeMenu"/);
-  assert.match(html, /data-theme-mode="system"/);
-  assert.match(html, /data-theme-mode="light"/);
-  assert.match(html, /data-theme-mode="dark"/);
-  assert.match(boot, /prefers-color-scheme: dark/);
-  assert.match(boot, /localStorage\\.getItem/);
-  assert.match(app, /function initThemeController\\(/);
-  assert.match(app, /themeStorageKey/);
-  assert.match(app, /toggle\\?\\.addEventListener\\('click'/);
-  assert.match(app, /applyMode\\('system'\\)/);
-  assert.match(css, /:root\\[data-theme="dark"\\]/);
-  assert.match(css, /:root\\[data-theme="light"\\]/);
-  assert.match(worker, /\\/theme-init\\.js/);
+  assert.ok(css.includes(':root[data-theme="light"]'));
+  assert.ok(css.includes(':root[data-theme="dark"]'));
+  assert.ok(worker.includes("'/theme-init.js'"));
 });
 
 test('workspace styling includes mobile navigation, keyboard focus and reduced motion', async () => {

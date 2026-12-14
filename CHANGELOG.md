@@ -6,12 +6,6 @@
 - Added a system-aware light/dark theme, a one-click theme switch, and Device default / Light / Dark appearance preferences persisted per browser.
 - Updated the service-worker cache and UI regression checks. Transfer, QR pairing, LAN adapter selection, and upload behavior remain unchanged.
 
-## 3.0.5 — 2026-12-14
-
-- Redesigned the transfer workspace with a clearer hierarchy, more consistent surfaces, stronger typography, and refined navigation and controls.
-- Added a system-aware light/dark theme, a one-click theme switch, and Device default / Light / Dark appearance preferences persisted per browser.
-- Updated the service-worker cache and UI regression checks. Transfer, QR pairing, LAN adapter selection, and upload behavior remain unchanged.
-
 ## 3.0.4 — 2026-12-14
 
 - Updated Windows firewall recovery to work on Private, Public and Domain profiles while limiting inbound traffic to LocalSubnet only.
