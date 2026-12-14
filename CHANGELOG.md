@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.4 — 2026-12-14
+
+- Updated Windows firewall recovery to work on Private, Public and Domain profiles while limiting inbound traffic to LocalSubnet only.
+- Documented the Windows Mobile Hotspot / Internet Connection Sharing address `192.168.137.1` and how to select the adapter matching the Android device's actual network.
+- Added regression coverage for the firewall rule's LocalSubnet scope and refreshed the application / service-worker version.
+
 ## 3.0.3 — 2026-12-14
 
 - Prioritised Wi-Fi and physical Ethernet adapters when selecting the default LAN pairing address; ignored loopback, link-local and multicast addresses.

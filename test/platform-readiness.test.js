@@ -23,6 +23,14 @@ test('cross-platform host launchers and Android setup are included', async () =>
   }
 });
 
+test('Windows firewall recovery allows LAN peers on any network profile without opening all remote addresses', async () => {
+  const script = await fs.readFile(path.join(root, 'scripts', 'allow-windows-firewall.ps1'), 'utf8');
+  assert.match(script, /-Profile Any/);
+  assert.match(script, /-RemoteAddress LocalSubnet/);
+  assert.match(script, /PocketBeam TCP .*Local subnet/);
+  assert.match(script, /Private LAN/);
+});
+
 test('consumer documentation defines iOS as a connected browser, not a host', async () => {
   const readme = await fs.readFile(path.join(root, 'README.md'), 'utf8');
   assert.match(readme, /Windows 10\/11/);

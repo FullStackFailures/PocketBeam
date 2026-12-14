@@ -52,15 +52,15 @@ PocketBeam has two roles:
 5. On first use, PocketBeam downloads a user-local Node.js LTS runtime if Node.js 22 or newer is not already installed. No administrator access is required.
 6. Your browser opens automatically. Keep the launcher window open while PocketBeam is in use.
 
-When Windows Firewall asks, allow PocketBeam on **Private networks only** if you want other devices on your home Wi-Fi or hotspot to connect. Do not enable public-network access.
+When Windows Firewall asks, allow PocketBeam on **Private networks** for a trusted home network.
 
-If you dismissed the firewall prompt or blocked Node.js earlier, start PocketBeam and keep it running. Open PowerShell **as Administrator** in the extracted PocketBeam folder, then run:
+If you dismissed the prompt, or Windows classifies your Wi-Fi / mobile-hotspot connection as **Public**, start PocketBeam and keep it running. Open PowerShell **as Administrator** in the project folder, then run:
 
 ```powershell
 .\scripts\allow-windows-firewall.ps1
 ```
 
-The helper identifies the Node.js process currently listening on PocketBeam's port and creates an inbound TCP rule for that executable on **Private networks only**. It does not enable access on Public networks.
+The helper detects the Node.js process listening on PocketBeam's port and creates a rule for that executable. The rule applies across Windows network profiles but is restricted to **LocalSubnet** addresses only; it does not open the port to the public internet.
 
 ### Linux — one-command start
 
@@ -212,10 +212,10 @@ Read [SECURITY.md](SECURITY.md) for the detailed security model and [PRIVACY.md]
 ## Troubleshooting
 
 **The pairing link does not open on another device**
-- In PocketBeam's pairing card, use **Network adapter** to select the Wi-Fi adapter used by the receiving device. The QR code and link refresh when you change it.
-- Confirm both devices are on the same Wi-Fi or hotspot. A guest network or router setting called AP isolation, client isolation, or wireless isolation can block device-to-device traffic even when both devices show the same Wi-Fi name.
-- On Windows, set the connected Wi-Fi network profile to **Private** and allow Node.js through Windows Defender Firewall on Private networks. If the prompt was already dismissed, use the Administrator PowerShell firewall helper in the Windows setup section above.
-- If the host's local page works but the phone times out, try the other adapter addresses shown in the pairing selector. The correct address must belong to the same LAN as the receiving device.
+- Your screenshot shows `192.168.137.1`, which is commonly the Windows Internet Connection Sharing / Mobile Hotspot adapter. It is correct only when the Android is connected through that Windows hotspot. In PocketBeam's **Network adapter** selector, choose the adapter that belongs to the network your Android is actually using; the QR and link update together.
+- If Android is connected to your normal router Wi-Fi, choose the physical **Wi-Fi** adapter address, not the Windows hotspot / `Local Area Connection*` address. If Android is connected to the Windows hotspot, choose the `Local Area Connection*` adapter instead.
+- Confirm both devices are on the same Wi-Fi or hotspot. Guest Wi-Fi, AP isolation, client isolation, or wireless isolation can block device-to-device traffic even when both devices show the same network name.
+- On Windows, ensure the server is listening on `0.0.0.0:8787` and allow Node.js through Windows Defender Firewall. If the phone still times out, run the Administrator PowerShell firewall helper above; its rule is limited to `LocalSubnet`.
 
 **The browser says the device is not paired**
 - The host may have restarted. Copy the new pairing link or scan its QR code again.
