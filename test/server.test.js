@@ -568,19 +568,14 @@ test('default transfer limit is storage-bound rather than capped at 1 GiB', asyn
   assert.equal((await created.json()).transfer.size, declaredSize);
 });
 
-test('file and folder inputs remain separate and unsupported folder selection is not flattened', async () => {
+test('folder picker is not exposed while normal multi-file upload remains available', async () => {
   const html = await fs.readFile(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   const client = await fs.readFile(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
   assert.match(html, /id="fileInput" type="file" multiple/);
-  assert.match(html, /id="folderInput" type="file" webkitdirectory directory multiple/);
   assert.match(html, /id="browseFilesButton"/);
-  assert.match(html, /id="browseFolderButton"/);
-  assert.match(client, /browseFilesButton[^\n]*fileInput\.click\(\)/);
-  assert.match(client, /browseFolderButton[^\n]*chooseFolder\(\)/);
-  assert.match(client, /folderInput\.addEventListener\('change',\s*\(\)\s*=>\s*handleFolderSelection\(folderInput\.files\)\)/);
-  assert.match(client, /webkitRelativePath/);
-  assert.match(client, /files\.some\(\(file\)\s*=>\s*!file\.webkitRelativePath\)/);
-  assert.match(client, /This browser can.t choose folders/i);
+  assert.doesNotMatch(html, /folderInput|browseFolderButton|Choose folder/);
+  assert.doesNotMatch(client, /folderInput|browseFolderButton|chooseFolder|handleFolderSelection|showDirectoryPicker|webkitdirectory/);
+  assert.match(client, /fileInput\.addEventListener\('change',\s*\(\)\s*=>\s*uploadFiles\(fileInput\.files\)\)/);
 });
 
 test('assembly resumes from a durable checkpoint without re-uploading reclaimed chunks', async (t) => {
