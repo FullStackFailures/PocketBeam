@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.2.1 — 2026-12-14
+
+- Fixed transfer-card horizontal overflow: queue rows and their children now respect the available workspace width, truncate long names and wrap metadata instead of pushing into the Devices panel.
+- Fixed lost Pause/Cancel clicks during active uploads. Progress events update the existing row in place and do not recreate controls during pointer interaction.
+- Made Pause deterministic: it stops scheduling new chunks, aborts in-flight chunk requests, and waits for request cleanup before entering Paused. Resume retries interrupted chunks without consuming the transient-network retry budget. Cancel wakes paused workers, aborts active requests, waits for task cleanup and removes the host-side transfer once.
+- Hardened Windows manifest persistence by serializing concurrent writes to each JSON path, syncing temporary files before replacement, and retrying transient EPERM/EACCES/EBUSY rename failures with bounded backoff.
+- Added regression coverage for transient Windows rename failures, concurrent chunk writes, stable transfer controls and pause/cancel state handling.
+
 ## 3.2.0 — 2026-12-14
 
 - Fixed a chunk visibility race: uploads now write to unique temporary files and atomically publish a chunk only after the expected byte count is verified. Transfer scans no longer delete in-flight chunks.
