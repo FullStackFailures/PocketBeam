@@ -24,7 +24,7 @@ function initThemeController() {
     root.style.colorScheme = theme;
 
     const themeColor = document.querySelector('meta[name="theme-color"]');
-    if (themeColor) themeColor.content = theme === 'dark' ? '#0b141c' : '#f5f8fa';
+    if (themeColor) themeColor.content = theme === 'dark' ? '#11100e' : '#f3f0e8';
 
     if (toggle) {
       toggle.setAttribute('aria-pressed', String(theme === 'dark'));
@@ -306,7 +306,7 @@ function createFileRow(file) {
   title.textContent = file.originalName || 'Untitled file';
   const subtitle = document.createElement('div');
   subtitle.className = 'file-subtitle';
-  subtitle.textContent = `${file.relativePath || file.originalName} · ${formatBytes(file.size)} · ${formatDate(file.createdAt)}`;
+  subtitle.textContent = [file.relativePath && file.relativePath !== file.originalName ? file.relativePath : '', formatBytes(file.size), formatDate(file.createdAt)].filter(Boolean).join(' · ');
   details.append(title, subtitle);
   const actions = document.createElement('div');
   actions.className = 'file-actions';
@@ -655,6 +655,7 @@ function renderTransferQueue() {
   wrap.hidden = transferTasks.length === 0;
   queue.replaceChildren();
   const active = transferTasks.filter((task) => ['pending', 'starting', 'uploading', 'paused', 'failed'].includes(task.state)).length;
+  document.documentElement.dataset.busy = transferTasks.some((task) => ['starting', 'uploading'].includes(task.state)) ? '1' : '';
   $('#queueSummary').textContent = `${active} active · ${transferTasks.filter((task) => task.state === 'completed').length} completed`;
   for (const task of transferTasks.slice().reverse().slice(0, 12)) {
     const row = document.createElement('article');
@@ -1157,6 +1158,11 @@ function initSectionNavigation() {
   }
 }
 initSectionNavigation();
+
+if (window.matchMedia && window.matchMedia('(max-width: 860px)').matches) {
+  const pairSection = document.getElementById('pairSection');
+  if (pairSection) pairSection.open = false;
+}
 
 document.addEventListener('keydown', (event) => {
   const target = event.target;

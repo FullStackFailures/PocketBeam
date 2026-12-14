@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.1.0 — 2026-12-14
+
+- Rebuilt the interface around a single-page workspace: a slim top bar with section links, an inline library summary, and a two-column layout with transfer and library on the left and devices and text on the right. The previous sidebar, fake workspace switcher and stat tiles are gone.
+- New visual identity: warm paper and ink palette with one orange accent, Bricolage Grotesque headings, Geist body text and Geist Mono for technical detail. All text and control colors meet WCAG AA contrast in both light and dark themes.
+- Fonts are bundled in `public/fonts/` (SIL OFL 1.1) so nothing is requested from the internet; the service worker caches them for offline use.
+- Added a beam line under the top bar that animates while uploads are running, and a clearer drag-over state on the drop area.
+- Devices are shown as a connected list with this browser highlighted. The pairing QR and link live under Add a device and start collapsed on phones, where the device is usually the one scanning.
+- Fixed pairing link and Copy button being clipped in the side column, horizontal overflow on very narrow screens (320 px), and file rows repeating the filename in their subtitle.
+- Transfer, resumable upload, QR pairing, LAN adapter selection and theme behavior are unchanged. UI regression tests now also check that fonts are local.
+
 ## 3.0.5 — 2026-12-14
 
 - Redesigned the transfer workspace with a clearer hierarchy, consistent surfaces, stronger typography, and refined navigation and controls.

@@ -11,7 +11,7 @@ const { pipeline } = require('node:stream/promises');
 const { spawn, spawnSync } = require('node:child_process');
 
 const APP_NAME = 'PocketBeam';
-const VERSION = '3.0.5';
+const VERSION = '3.1.0';
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const DEFAULT_PORT = Number.parseInt(process.env.PORT || '8787', 10);
@@ -75,6 +75,7 @@ const MIME_TYPES = {
   '.gif': 'image/gif',
   '.webp': 'image/webp',
   '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
 };
 
 const INLINE_TYPES = new Set([

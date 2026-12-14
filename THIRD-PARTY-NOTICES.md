@@ -30,3 +30,12 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Fonts (Geist, Geist Mono, Bricolage Grotesque)
+
+- Projects: https://github.com/vercel/geist-font and https://github.com/ateliertriay/bricolage
+- Versions: Geist 5.3.1, Geist Mono 5.3.1, Bricolage Grotesque 5.3.2 (Latin subsets from the Fontsource packages)
+- License: SIL Open Font License 1.1
+- Copyright: Copyright 2024 The Geist Project Authors; Copyright 2022 The Bricolage Grotesque Project Authors
+
+The Latin woff2 files are bundled in `public/fonts/` so the interface never requests fonts from the internet. The full license text is in `public/fonts/OFL.txt`.

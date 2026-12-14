@@ -15,7 +15,7 @@ test('workspace navigation points to the four real product sections', async () =
   assert.deepEqual(unique.sort(), ['clipboardSection', 'devicesSection', 'filesSection', 'transferSection'].sort());
   for (const id of unique) assert.equal((html.match(new RegExp('id="' + id + '"', 'g')) || []).length, 1, 'Section must exist once: ' + id);
   assert.match(html, /class="mobile-nav"/);
-  assert.match(html, /class="sidebar-nav"/);
+  assert.match(html, /class="section-nav"/);
 });
 
 test('all browser script element bindings exist in the redesigned workspace', async () => {
@@ -72,6 +72,18 @@ test('appearance follows the operating system by default and supports saved them
   assert.ok(css.includes(':root[data-theme="light"]'));
   assert.ok(css.includes(':root[data-theme="dark"]'));
   assert.ok(worker.includes("'/theme-init.js'"));
+});
+
+test('fonts are bundled locally so the interface never calls out to the internet', async () => {
+  const html = await read('public/index.html');
+  const css = await read('public/styles.css');
+  const worker = await read('public/sw.js');
+  assert.doesNotMatch(html + css, /fonts\.googleapis|fonts\.gstatic|https?:\/\/(?!www\.w3\.org)/);
+  for (const file of ['geist-latin-wght-normal.woff2', 'bricolage-grotesque-latin-wght-normal.woff2', 'geist-mono-latin-400-normal.woff2']) {
+    assert.ok(css.includes('/fonts/' + file), 'CSS must load ' + file);
+    assert.ok(worker.includes('/fonts/' + file), 'Service worker must cache ' + file);
+    await fs.access(path.join(root, 'public', 'fonts', file));
+  }
 });
 
 test('workspace styling includes mobile navigation, keyboard focus and reduced motion', async () => {

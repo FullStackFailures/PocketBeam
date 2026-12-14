@@ -21,5 +21,5 @@
   root.dataset.themeMode = mode;
   root.style.colorScheme = theme;
   const themeColor = document.querySelector('meta[name="theme-color"]');
-  if (themeColor) themeColor.content = theme === 'dark' ? '#0b141c' : '#f5f8fa';
+  if (themeColor) themeColor.content = theme === 'dark' ? '#11100e' : '#f3f0e8';
 })();

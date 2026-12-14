@@ -1,6 +1,6 @@
 'use strict';
-const CACHE = 'pocketbeam-static-v3-0-5';
-const ASSETS = ['/', '/styles.css', '/theme-init.js', '/app.js', '/manifest.webmanifest', '/icon.svg', '/vendor/qrcode-generator.js'];
+const CACHE = 'pocketbeam-static-v3-1-0';
+const ASSETS = ['/', '/styles.css', '/theme-init.js', '/app.js', '/manifest.webmanifest', '/icon.svg', '/vendor/qrcode-generator.js', '/fonts/geist-latin-wght-normal.woff2', '/fonts/bricolage-grotesque-latin-wght-normal.woff2', '/fonts/geist-mono-latin-400-normal.woff2', '/fonts/geist-mono-latin-500-normal.woff2'];
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
