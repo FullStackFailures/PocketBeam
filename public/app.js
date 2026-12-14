@@ -803,17 +803,47 @@ function transferStateLabel(task) {
   return 'Queued';
 }
 
+function updateTransferRowProgress(task, row) {
+  if (!row) return;
+  const loaded = taskLoadedBytes(task);
+  const percent = task.file.size === 0 ? (task.state === 'completed' ? 100 : 0) : Math.round(loaded / task.file.size * 100);
+  const fill = row.querySelector('.transfer-progress-line span');
+  const left = row.querySelector('.transfer-meta-progress');
+  const right = row.querySelector('.transfer-meta-detail');
+  if (fill) fill.style.width = `${Math.max(0, Math.min(100, task.state === 'completed' ? 100 : percent))}%`;
+  if (left) left.textContent = `${formatBytes(loaded)} / ${formatBytes(task.file.size)} · ${percent}%`;
+  if (right) {
+    if (task.state === 'uploading' && task.speedBps > 0) {
+      const remaining = Math.max(0, task.file.size - loaded);
+      right.textContent = `${formatBytes(task.speedBps)}/s · ${formatDuration(remaining / task.speedBps)}`;
+    } else if (task.state === 'failed') right.textContent = task.error || 'Retry available';
+    else if (task.state === 'completed') right.textContent = 'Saved to the host device';
+    else if (task.state === 'finalizing') right.textContent = 'Saving assembled file to the host…';
+    else if (task.state === 'pausing') right.textContent = 'Finishing active chunks…';
+    else if (task.state === 'paused') right.textContent = 'Waiting to resume';
+    else if (task.state === 'cancelling') right.textContent = 'Stopping transfer…';
+    else right.textContent = task.state === 'pending' ? 'In queue' : 'Preparing transfer';
+  }
+}
+
+function updateTransferProgress(task) {
+  const queue = $('#transferQueue');
+  const row = Array.from(queue.children).find((item) => item.dataset.taskId === task.id);
+  if (row) updateTransferRowProgress(task, row);
+}
+
 function renderTransferQueue() {
   const wrap = $('#transferQueueWrap');
   const queue = $('#transferQueue');
   wrap.hidden = transferTasks.length === 0;
   queue.replaceChildren();
-  const active = transferTasks.filter((task) => ['pending', 'starting', 'uploading', 'finalizing', 'paused', 'failed'].includes(task.state)).length;
-  document.documentElement.dataset.busy = transferTasks.some((task) => ['starting', 'uploading', 'finalizing'].includes(task.state)) ? '1' : '';
+  const active = transferTasks.filter((task) => ['pending', 'starting', 'uploading', 'pausing', 'finalizing', 'paused', 'failed', 'cancelling'].includes(task.state)).length;
+  document.documentElement.dataset.busy = transferTasks.some((task) => ['starting', 'uploading', 'pausing', 'finalizing'].includes(task.state)) ? '1' : '';
   $('#queueSummary').textContent = `${active} active · ${transferTasks.filter((task) => task.state === 'completed').length} completed`;
   for (const task of transferTasks.slice().reverse().slice(0, 12)) {
     const row = document.createElement('article');
     row.className = 'transfer-row';
+    row.dataset.taskId = task.id;
     const top = document.createElement('div');
     top.className = 'transfer-row-top';
     const icon = document.createElement('span');
@@ -844,17 +874,10 @@ function renderTransferQueue() {
     const meta = document.createElement('div');
     meta.className = 'transfer-meta';
     const left = document.createElement('span');
-    left.textContent = `${formatBytes(taskLoadedBytes(task))} / ${formatBytes(task.file.size)} · ${percent}%`;
+    left.className = 'transfer-meta-progress';
     const right = document.createElement('span');
-    if (task.state === 'uploading' && task.speedBps > 0) {
-      const remaining = Math.max(0, task.file.size - taskLoadedBytes(task));
-      right.textContent = `${formatBytes(task.speedBps)}/s · ${formatDuration(remaining / task.speedBps)}`;
-    } else if (task.state === 'failed') right.textContent = task.error || 'Retry available';
-    else if (task.state === 'completed') right.textContent = 'Saved to the host device';
-    else if (task.state === 'finalizing') right.textContent = 'Saving assembled file to the host…';
-    else if (task.state === 'paused') right.textContent = 'Waiting to resume';
-    else right.textContent = task.state === 'pending' ? 'In queue' : 'Preparing transfer';
-    meta.append(left, right);
+    right.className = 'transfer-meta-detail';
+    meta.append(left, right);    meta.append(left, right);
 
     const controls = document.createElement('div');
     controls.className = 'transfer-controls';
@@ -880,7 +903,7 @@ function renderTransferQueue() {
       retry.addEventListener('click', () => retryTask(task));
       controls.appendChild(retry);
     }
-    if (!['completed', 'cancelled', 'finalizing'].includes(task.state)) {
+    if (!['completed', 'cancelled', 'cancelling', 'finalizing'].includes(task.state)) {
       const cancel = document.createElement('button');
       cancel.className = 'transfer-control danger';
       cancel.type = 'button';
@@ -891,6 +914,7 @@ function renderTransferQueue() {
     row.append(top, line, meta);
     if (controls.childElementCount) row.appendChild(controls);
     queue.appendChild(row);
+    updateTransferRowProgress(task, row);
   }
 }
 
@@ -903,12 +927,20 @@ function wakeTask(task) {
   for (const resolve of task.pauseResolvers.splice(0)) resolve();
 }
 
+function settlePauseWhenDrained(task) {
+  if (!task.paused || task.cancelled || task.activeXhrs.size > 0) return;
+  if (task.state === 'pausing' || task.state === 'starting' || task.state === 'uploading') {
+    task.state = 'paused';
+    renderTransferQueue();
+  }
+}
+
 function pauseTask(task) {
-  if (task.cancelled || task.state === 'completed' || task.paused) return;
+  if (task.cancelled || ['completed', 'finalizing', 'cancelling', 'cancelled'].includes(task.state) || task.paused) return;
   task.paused = true;
-  task.state = 'paused';
-  // Stop bytes currently in flight. The server publishes a chunk only after
-  // its full body has been verified, so an aborted chunk is safely retried.
+  // The host only publishes fully verified chunks; aborted staged chunks
+  // are discarded and retried after Resume.
+  task.state = task.activeXhrs.size ? 'pausing' : 'paused';
   for (const xhr of task.activeXhrs) {
     xhr.__pocketbeamPauseAbort = true;
     xhr.abort();
@@ -924,13 +956,32 @@ function resumeTask(task) {
   renderTransferQueue();
 }
 
+async function deleteTaskTransfer(task) {
+  if (!task.transferId) return;
+  if (!task.deletePromise) {
+    task.deletePromise = api(`/api/transfers/${encodeURIComponent(task.transferId)}`, { method: 'DELETE' })
+      .catch((error) => {
+        if (error.status !== 404) throw error;
+      });
+  }
+  await task.deletePromise;
+}
+
 async function cancelTask(task) {
-  if (task.state === 'completed' || task.state === 'cancelled') return;
+  if (['completed', 'cancelled', 'cancelling'].includes(task.state)) return;
   task.cancelled = true;
   task.paused = false;
+  task.state = 'cancelling';
   wakeTask(task);
   for (const xhr of task.activeXhrs) xhr.abort();
-  if (task.transferId) await api(`/api/transfers/${encodeURIComponent(task.transferId)}`, { method: 'DELETE' }).catch(() => {});
+  renderTransferQueue();
+
+  try {
+    if (task.runPromise) await task.runPromise.catch(() => {});
+    await deleteTaskTransfer(task);
+  } catch (error) {
+    showToast(`Could not fully cancel ${task.file.name}: ${error.message}`);
+  }
   task.state = 'cancelled';
   renderTransferQueue();
   showToast(`Cancelled ${task.file.name}`);
@@ -962,12 +1013,13 @@ function uploadChunk(task, index, blob) {
       if (event.lengthComputable) {
         task.inflightBytes.set(index, event.loaded);
         sampleTaskSpeed(task);
-        renderTransferQueue();
+        updateTransferProgress(task);
       }
     });
     xhr.addEventListener('load', () => {
       task.activeXhrs.delete(xhr);
       task.inflightBytes.delete(index);
+      settlePauseWhenDrained(task);
       let payload = {};
       try { payload = JSON.parse(xhr.responseText || '{}'); } catch {}
       if (xhr.status >= 200 && xhr.status < 300) resolve(payload);
@@ -976,11 +1028,13 @@ function uploadChunk(task, index, blob) {
     xhr.addEventListener('error', () => {
       task.activeXhrs.delete(xhr);
       task.inflightBytes.delete(index);
+      settlePauseWhenDrained(task);
       reject(new Error('Network interrupted. Retry this transfer to continue.'));
     });
     xhr.addEventListener('abort', () => {
       task.activeXhrs.delete(xhr);
       task.inflightBytes.delete(index);
+      settlePauseWhenDrained(task);
       const wasPaused = Boolean(xhr.__pocketbeamPauseAbort && task.paused && !task.cancelled);
       const error = new Error(wasPaused ? 'Upload paused.' : 'Transfer cancelled.');
       error.code = wasPaused ? 'UPLOAD_PAUSED' : 'UPLOAD_ABORTED';
@@ -1004,7 +1058,7 @@ async function uploadChunkWithRetry(task, index, blob) {
       if (task.cancelled) throw error;
       // A user pause is not a failed attempt. Wait for Resume and retry this
       // exact chunk without consuming the transient-network retry budget.
-      if (task.paused) {
+      if (task.paused || error.code === 'UPLOAD_PAUSED') {
         await waitIfPaused(task);
         if (task.cancelled) throw new Error('Transfer cancelled.');
         continue;
@@ -1029,6 +1083,7 @@ async function prepareTransfer(task) {
     claimedTransferIds.add(task.transferId);
     try {
       const existing = await api(`/api/transfers/${encodeURIComponent(task.transferId)}`);
+      if (task.cancelled) throw new Error('Transfer cancelled.');
       task.doneChunks = new Set(existing.transfer.uploadedChunks || []);
       task.chunkSize = existing.transfer.chunkSize;
       return existing.transfer;
@@ -1040,6 +1095,7 @@ async function prepareTransfer(task) {
   }
 
   const latest = await api('/api/transfers');
+  if (task.cancelled) throw new Error('Transfer cancelled.');
   allTransfers = latest.transfers || [];
   const match = allTransfers.find((transfer) => !claimedTransferIds.has(transfer.id)
     && matchesPendingTransfer(transfer, task.file, task.relativePath));
@@ -1047,6 +1103,7 @@ async function prepareTransfer(task) {
     task.transferId = match.id;
     claimedTransferIds.add(match.id);
     const existing = await api(`/api/transfers/${encodeURIComponent(match.id)}`);
+    if (task.cancelled) throw new Error('Transfer cancelled.');
     task.doneChunks = new Set(existing.transfer.uploadedChunks || []);
     task.chunkSize = existing.transfer.chunkSize;
     return existing.transfer;
@@ -1062,6 +1119,7 @@ async function prepareTransfer(task) {
     }),
   });
   task.transferId = created.transfer.id;
+  if (task.cancelled) throw new Error('Transfer cancelled.');
   task.chunkSize = created.transfer.chunkSize;
   task.doneChunks = new Set();
   return created.transfer;
@@ -1090,7 +1148,7 @@ async function uploadMissingChunks(task, transfer) {
         task.doneChunks.add(index);
         task.doneBytes += blob.size;
         task.inflightBytes.delete(index);
-        renderTransferQueue();
+        updateTransferProgress(task);
       }
     }
   };
@@ -1127,7 +1185,10 @@ async function runTask(task) {
   renderTransferQueue();
   try {
     const transfer = await prepareTransfer(task);
+    if (task.cancelled) throw new Error('Transfer cancelled.');
     await uploadMissingChunks(task, transfer);
+    await waitIfPaused(task);
+    if (task.cancelled) throw new Error('Transfer cancelled.');
     task.state = 'finalizing';
     renderTransferQueue();
     await completeTransferWithRecovery(task);
@@ -1141,7 +1202,7 @@ async function runTask(task) {
     for (const xhr of task.activeXhrs) xhr.abort();
     task.inflightBytes.clear();
     if (task.cancelled) {
-      if (task.transferId) await api(`/api/transfers/${encodeURIComponent(task.transferId)}`, { method: 'DELETE' }).catch(() => {});
+      await deleteTaskTransfer(task).catch(() => {});
       task.state = 'cancelled';
     } else {
       task.state = 'failed';
@@ -1160,7 +1221,10 @@ async function scheduleQueue() {
     while (true) {
       const task = transferTasks.find((item) => item.state === 'pending');
       if (!task) return;
-      await runTask(task);
+      const runPromise = runTask(task);
+      task.runPromise = runPromise;
+      try { await runPromise; }
+      finally { if (task.runPromise === runPromise) task.runPromise = null; }
     }
   };
   try { await Promise.all([worker(), worker()]); }
@@ -1195,6 +1259,7 @@ function uploadFiles(fileList) {
       transferId: null, chunkSize: sessionInfo?.chunkSize || 4 * 1024 * 1024,
       totalChunks: 0, doneChunks: new Set(), doneBytes: 0,
       inflightBytes: new Map(), activeXhrs: new Set(), pauseResolvers: [],
+      runPromise: null, deletePromise: null,
       speedBps: 0, sampleAt: performance.now(), sampleBytes: 0, error: '',
     });
   }
