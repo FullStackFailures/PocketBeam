@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.2.0 — 2026-12-14
+
+- Fixed a chunk visibility race: uploads now write to unique temporary files and atomically publish a chunk only after the expected byte count is verified. Transfer scans no longer delete in-flight chunks.
+- Made file assembly resumable through durable 16-chunk checkpoints. Source chunks are reclaimed only after a batch is synced and its checkpoint is committed; an interrupted batch can be retried without re-uploading the verified prefix. Repeated completion requests return the existing library file instead of duplicating it.
+- Reworked pause/resume to abort active chunk requests safely and retry the same chunk after resume without consuming the network retry budget.
+- Added a fresh host-side transfer-list refresh before matching a reselected source file, including transfers whose chunks are all present but still need finalization, plus automatic re-check and retry when the host reports missing chunks.
+- Added an owner role for localhost-origin presence and stable Connected device 1, 2, … labels for other browsers.
+- Exposed a unique session ID per server process, preserved fresh session-key rotation, and made connected browsers return to the pairing gate when a restarted host rejects their old key.
+- Added QR scanning to the pairing gate, with live camera support where the browser allows it, a QR-photo fallback on supported browsers, and automatic navigation to the host origin encoded in a newly scanned pairing QR.
+- Updated camera permissions, README instructions, UI contracts and regression tests.
+
 ## 3.1.0 — 2026-12-14
 
 - Rebuilt the interface around a single-page workspace: a slim top bar with section links, an inline library summary, and a two-column layout with transfer and library on the left and devices and text on the right. The previous sidebar, fake workspace switcher and stat tiles are gone.

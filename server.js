@@ -11,7 +11,7 @@ const { pipeline } = require('node:stream/promises');
 const { spawn, spawnSync } = require('node:child_process');
 
 const APP_NAME = 'PocketBeam';
-const VERSION = '3.1.0';
+const VERSION = '3.2.0';
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const DEFAULT_PORT = Number.parseInt(process.env.PORT || '8787', 10);
@@ -98,7 +98,7 @@ function setSecurityHeaders(res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
   res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
 }
 
@@ -276,6 +276,13 @@ function createPocketBeamServer(options = {}) {
   const port = options.port ?? DEFAULT_PORT;
   const host = options.host ?? '0.0.0.0';
   const token = options.token || crypto.randomBytes(24).toString('base64url');
+  const sessionId = options.sessionId || crypto.randomUUID();
+  const isLocalHostRequest = options.isLocalHostRequest || ((req) => {
+    const address = String(req.socket?.remoteAddress || '').toLowerCase();
+    const localAddress = String(req.socket?.localAddress || '').toLowerCase();
+    return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1'
+      || (address && localAddress && address === localAddress);
+  });
   const dataDir = path.resolve(options.dataDir || DATA_DIR);
   const filesDir = path.join(dataDir, 'files');
   const metaDir = path.join(dataDir, 'metadata');
@@ -288,6 +295,11 @@ function createPocketBeamServer(options = {}) {
   const startedAt = Date.now();
   const sseClients = new Set();
   const devices = new Map();
+  const deviceNumbers = new Map();
+  let nextDeviceNumber = 1;
+  let ownerDeviceId = null;
+  const chunkWriteLocks = new Map();
+  const deletingTransfers = new Set();
   let clipboard = null;
   let server;
   let presenceSweep;
@@ -325,7 +337,37 @@ function createPocketBeamServer(options = {}) {
   function listDevices() {
     return Array.from(devices.values())
       .filter((device) => Date.now() - device.lastSeen <= presenceTtlMs)
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a, b) => {
+        const aOwner = a.deviceId === ownerDeviceId;
+        const bOwner = b.deviceId === ownerDeviceId;
+        if (aOwner !== bOwner) return aOwner ? -1 : 1;
+        return (deviceNumbers.get(a.deviceId) || Number.MAX_SAFE_INTEGER)
+          - (deviceNumbers.get(b.deviceId) || Number.MAX_SAFE_INTEGER);
+      })
+      .map((device) => {
+        const isOwner = device.deviceId === ownerDeviceId;
+        const deviceNumber = isOwner ? null : (deviceNumbers.get(device.deviceId) || null);
+        return {
+          ...device,
+          role: isOwner ? 'owner' : 'connected',
+          deviceNumber,
+          roleLabel: isOwner ? 'Owner of this session' : `Connected device ${deviceNumber || '—'}`,
+        };
+      });
+  }
+
+  async function withChunkWriteLock(key, operation) {
+    const previous = chunkWriteLocks.get(key) || Promise.resolve();
+    let release;
+    const current = new Promise((resolve) => { release = resolve; });
+    chunkWriteLocks.set(key, current);
+    await previous.catch(() => {});
+    try {
+      return await operation();
+    } finally {
+      release();
+      if (chunkWriteLocks.get(key) === current) chunkWriteLocks.delete(key);
+    }
   }
 
   function authorized(req, url, allowQuery = false) {
@@ -368,8 +410,30 @@ function createPocketBeamServer(options = {}) {
       return null;
     }
     const chunksDir = path.join(dir, 'chunks');
+    const uploaded = new Set();
+    const assembly = manifest.assembly && typeof manifest.assembly === 'object' ? manifest.assembly : null;
+    const assembledChunks = assembly?.completedChunks ?? 0;
+    if (!Number.isSafeInteger(assembledChunks) || assembledChunks < 0 || assembledChunks > manifest.totalChunks) {
+      throw Object.assign(new Error('The saved transfer assembly checkpoint is invalid.'), { statusCode: 500 });
+    }
+    if (assembledChunks > 0) {
+      if (!safeId(assembly.fileId)) {
+        throw Object.assign(new Error('The saved transfer assembly identifier is invalid.'), { statusCode: 500 });
+      }
+      const expectedBytes = Math.min(assembledChunks * manifest.chunkSize, manifest.size);
+      const [temporaryStat, finalStat] = await Promise.all([
+        fsp.stat(path.join(dir, 'assembled.tmp')).catch(() => null),
+        fsp.stat(path.join(filesDir, `${assembly.fileId}.bin`)).catch(() => null),
+      ]);
+      const savedStat = [temporaryStat, finalStat]
+        .find((candidate) => candidate?.isFile() && candidate.size >= expectedBytes);
+      if (!savedStat) {
+        throw Object.assign(new Error('The saved assembly checkpoint is missing its durable data file.'), { statusCode: 500 });
+      }
+      for (let index = 0; index < assembledChunks; index += 1) uploaded.add(index);
+    }
+
     const entries = await fsp.readdir(chunksDir).catch(() => []);
-    const uploadedChunks = [];
     for (const entry of entries) {
       const match = /^(\d+)\.part$/.exec(entry);
       if (!match) continue;
@@ -377,11 +441,10 @@ function createPocketBeamServer(options = {}) {
       if (!Number.isSafeInteger(index) || index < 0 || index >= manifest.totalChunks) continue;
       const expected = Math.min(manifest.chunkSize, manifest.size - index * manifest.chunkSize);
       const stat = await fsp.stat(path.join(chunksDir, entry)).catch(() => null);
-      if (stat?.isFile() && stat.size === expected) uploadedChunks.push(index);
+      if (stat?.isFile() && stat.size === expected) uploaded.add(index);
       else await fsp.rm(path.join(chunksDir, entry), { force: true });
     }
-    uploadedChunks.sort((a, b) => a - b);
-    return { ...manifest, uploadedChunks };
+    return { ...manifest, uploadedChunks: [...uploaded].sort((a, b) => a - b) };
   }
 
   async function cleanupExpiredTransfers() {
@@ -465,6 +528,8 @@ function createPocketBeamServer(options = {}) {
       return json(res, 200, {
         app: APP_NAME,
         version: VERSION,
+        sessionId,
+        ownerDeviceId,
         uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
         fileCount: files.length,
         noteCount: notes.length,
@@ -520,49 +585,79 @@ function createPocketBeamServer(options = {}) {
     if (transferChunkMatch && req.method === 'PUT') {
       const [, id, indexText] = transferChunkMatch;
       const index = Number(indexText);
-      const transfer = await getTransfer(id);
-      if (!transfer) return json(res, 404, { error: 'Transfer session not found or expired.' });
-      if (!Number.isSafeInteger(index) || index < 0 || index >= transfer.totalChunks) {
+      if (!safeId(id) || !Number.isSafeInteger(index) || index < 0) {
         req.resume();
-        return json(res, 400, { error: 'Chunk index is outside this transfer.' });
+        return json(res, 400, { error: 'Invalid transfer or chunk identifier.' });
       }
-      const expectedBytes = Math.min(transfer.chunkSize, transfer.size - index * transfer.chunkSize);
-      const chunksDir = path.join(transfersDir, id, 'chunks');
-      const chunkPath = path.join(chunksDir, `${index}.part`);
-      const existing = await fsp.stat(chunkPath).catch(() => null);
-      if (existing?.isFile() && existing.size === expectedBytes) {
+
+      // Serialize duplicate writes for one chunk, but allow different chunks to
+      // arrive concurrently. A chunk is staged under a unique temporary name
+      // and only published as `.part` after its full byte count is verified.
+      // GET /api/transfers only inspects `.part` files, so a status refresh can
+      // never mistake an in-flight upload for a corrupt completed chunk.
+      if (deletingTransfers.has(id)) {
         req.resume();
-        return json(res, 200, { ok: true, alreadyExists: true, uploadedChunk: index });
+        return json(res, 404, { error: 'Transfer session is being cancelled.' });
       }
-      if (existing) await fsp.rm(chunkPath, { force: true });
-      let received = 0;
-      const limiter = new Transform({
-        transform(chunk, encoding, callback) {
-          received += chunk.length;
-          if (received > expectedBytes) {
-            const error = new Error('Chunk exceeds its expected size.');
-            error.code = 'CHUNK_TOO_LARGE';
-            return callback(error);
-          }
-          callback(null, chunk);
-        },
-      });
-      try {
-        await pipeline(req, limiter, fs.createWriteStream(chunkPath, { flags: 'wx', mode: 0o600 }));
-        if (received !== expectedBytes) {
-          await fsp.rm(chunkPath, { force: true });
-          return json(res, 400, { error: `Chunk has ${received} bytes; expected ${expectedBytes}.` });
+      return withChunkWriteLock(`${id}:${index}`, async () => {
+        if (deletingTransfers.has(id)) {
+          req.resume();
+          return json(res, 404, { error: 'Transfer session is being cancelled.' });
         }
-        const manifest = { ...transfer, uploadedChunks: undefined, updatedAt: new Date().toISOString() };
-        delete manifest.uploadedChunks;
-        await writeJsonAtomic(path.join(transfersDir, id, 'manifest.json'), manifest);
-        return json(res, 200, { ok: true, uploadedChunk: index });
-      } catch (error) {
-        await fsp.rm(chunkPath, { force: true }).catch(() => {});
-        if (error.code === 'CHUNK_TOO_LARGE') return json(res, 413, { error: 'Chunk body is larger than expected.' });
-        if (error.code === 'ECONNRESET' || error.code === 'ERR_STREAM_PREMATURE_CLOSE') return;
-        throw error;
-      }
+        const transfer = await getTransfer(id);
+        if (!transfer) {
+          req.resume();
+          return json(res, 404, { error: 'Transfer session not found or expired.' });
+        }
+        if (index >= transfer.totalChunks) {
+          req.resume();
+          return json(res, 400, { error: 'Chunk index is outside this transfer.' });
+        }
+        if (index < (transfer.assembly?.completedChunks || 0)) {
+          req.resume();
+          return json(res, 200, { ok: true, alreadyExists: true, uploadedChunk: index });
+        }
+        const expectedBytes = Math.min(transfer.chunkSize, transfer.size - index * transfer.chunkSize);
+        const chunksDir = path.join(transfersDir, id, 'chunks');
+        const chunkPath = path.join(chunksDir, `${index}.part`);
+        const tempPath = path.join(chunksDir, `.${index}.${crypto.randomUUID()}.uploading`);
+        const existing = await fsp.stat(chunkPath).catch(() => null);
+        if (existing?.isFile() && existing.size === expectedBytes) {
+          req.resume();
+          return json(res, 200, { ok: true, alreadyExists: true, uploadedChunk: index });
+        }
+        if (existing) await fsp.rm(chunkPath, { force: true });
+
+        let received = 0;
+        const limiter = new Transform({
+          transform(chunk, encoding, callback) {
+            received += chunk.length;
+            if (received > expectedBytes) {
+              const error = new Error('Chunk exceeds its expected size.');
+              error.code = 'CHUNK_TOO_LARGE';
+              return callback(error);
+            }
+            callback(null, chunk);
+          },
+        });
+        try {
+          await pipeline(req, limiter, fs.createWriteStream(tempPath, { flags: 'wx', mode: 0o600 }));
+          if (received !== expectedBytes) {
+            await fsp.rm(tempPath, { force: true });
+            return json(res, 400, { error: `Chunk has ${received} bytes; expected ${expectedBytes}.` });
+          }
+          await fsp.rename(tempPath, chunkPath);
+          const manifest = { ...transfer, uploadedChunks: undefined, updatedAt: new Date().toISOString() };
+          delete manifest.uploadedChunks;
+          await writeJsonAtomic(path.join(transfersDir, id, 'manifest.json'), manifest);
+          return json(res, 200, { ok: true, uploadedChunk: index });
+        } catch (error) {
+          await fsp.rm(tempPath, { force: true }).catch(() => {});
+          if (error.code === 'CHUNK_TOO_LARGE') return json(res, 413, { error: 'Chunk body is larger than expected.' });
+          if (error.code === 'ECONNRESET' || error.code === 'ERR_STREAM_PREMATURE_CLOSE') return;
+          throw error;
+        }
+      });
     }
 
     const transferIdMatch = /^\/api\/transfers\/([0-9a-f-]+)$/i.exec(pathname);
@@ -572,77 +667,168 @@ function createPocketBeamServer(options = {}) {
     }
     if (transferIdMatch && req.method === 'DELETE') {
       const id = transferIdMatch[1];
-      const transfer = await getTransfer(id);
-      if (!transfer) return json(res, 404, { error: 'Transfer session not found or expired.' });
-      await fsp.rm(path.join(transfersDir, id), { recursive: true, force: true });
-      return json(res, 200, { ok: true });
+      if (deletingTransfers.has(id)) return json(res, 404, { error: 'Transfer session is already being cancelled.' });
+      // Stop new chunk requests, wait for every accepted chunk writer to finish,
+      // then remove the transfer while holding the completion lock. This avoids
+      // a late PUT recreating files inside a transfer that was just cancelled.
+      deletingTransfers.add(id);
+      try {
+        const activeChunkWrites = [...chunkWriteLocks.entries()]
+          .filter(([key]) => key.startsWith(`${id}:`))
+          .map(([, pending]) => pending);
+        await Promise.all(activeChunkWrites);
+        return await withChunkWriteLock(`complete:${id}`, async () => {
+          const transfer = await getTransfer(id);
+          if (!transfer) return json(res, 404, { error: 'Transfer session not found or expired.' });
+          await fsp.rm(path.join(transfersDir, id), { recursive: true, force: true });
+          return json(res, 200, { ok: true });
+        });
+      } finally {
+        deletingTransfers.delete(id);
+      }
     }
 
     const transferCompleteMatch = /^\/api\/transfers\/([0-9a-f-]+)\/complete$/i.exec(pathname);
     if (transferCompleteMatch && req.method === 'POST') {
       const id = transferCompleteMatch[1];
-      const transfer = await getTransfer(id);
-      if (!transfer) return json(res, 404, { error: 'Transfer session not found or expired.' });
-      const uploaded = new Set(transfer.uploadedChunks);
-      const missingChunks = Array.from({ length: transfer.totalChunks }, (_, index) => index).filter((index) => !uploaded.has(index));
-      if (missingChunks.length) return json(res, 409, { error: 'Some chunks are missing. Resume the transfer and try again.', missingChunks });
+      // Completion is idempotent. A client may retry after the server saved
+      // the file but the response was lost; serialize those requests and
+      // return the already-created library entry instead of duplicating it.
+      return withChunkWriteLock(`complete:${id}`, async () => {
+        if (deletingTransfers.has(id)) return json(res, 404, { error: 'Transfer session is being cancelled.' });
+        const completedFile = (await getAllFilesFrom(metaDir)).find((item) => item.transferId === id);
+        if (completedFile) {
+          await fsp.rm(path.join(transfersDir, id), { recursive: true, force: true }).catch(() => {});
+          return json(res, 200, { file: completedFile, alreadyCompleted: true });
+        }
 
-      const fileId = crypto.randomUUID();
-      const filePath = path.join(filesDir, `${fileId}.bin`);
-      const assembledPath = path.join(transfersDir, id, 'assembled.tmp');
-      const chunksDir = path.join(transfersDir, id, 'chunks');
-      await fsp.rm(assembledPath, { force: true });
-      const handle = await fsp.open(assembledPath, 'w', 0o600);
-      const hash = crypto.createHash('sha256');
-      let pendingChunkDeletes = [];
-      try {
-        for (let index = 0; index < transfer.totalChunks; index += 1) {
-          const chunkPath = path.join(chunksDir, `${index}.part`);
-          const chunk = await fsp.readFile(chunkPath);
-          const expected = Math.min(transfer.chunkSize, transfer.size - index * transfer.chunkSize);
-          if (chunk.length !== expected) throw new Error(`Chunk ${index} failed integrity checks.`);
-          hash.update(chunk);
-          let written = 0;
-          while (written < chunk.length) {
-            const result = await handle.write(chunk, written, chunk.length - written, index * transfer.chunkSize + written);
-            if (result.bytesWritten <= 0) throw new Error(`Could not write chunk ${index} to storage.`);
-            written += result.bytesWritten;
-          }
-          pendingChunkDeletes.push(chunkPath);
-          // Flush every 16 chunks (about 64 MiB) before freeing their source
-          // chunks. This keeps peak assembly overhead bounded instead of
-          // requiring a second full copy of very large files.
-          if (pendingChunkDeletes.length >= 16) {
-            await handle.sync();
-            await Promise.all(pendingChunkDeletes.map((chunkFile) => fsp.rm(chunkFile, { force: true })));
-            pendingChunkDeletes = [];
-          }
+        const transfer = await getTransfer(id);
+        if (!transfer) return json(res, 404, { error: 'Transfer session not found or expired.' });
+        const uploaded = new Set(transfer.uploadedChunks);
+        const missingChunks = Array.from({ length: transfer.totalChunks }, (_, index) => index).filter((index) => !uploaded.has(index));
+        if (missingChunks.length) return json(res, 409, { error: 'Some chunks are missing. Resume the transfer and try again.', missingChunks });
+
+        const assembly = transfer.assembly && typeof transfer.assembly === 'object' ? transfer.assembly : {};
+        const committedChunks = Number.isSafeInteger(assembly.completedChunks) ? assembly.completedChunks : 0;
+        const fileId = safeId(assembly.fileId) ? assembly.fileId : crypto.randomUUID();
+        const filePath = path.join(filesDir, `${fileId}.bin`);
+        const assembledPath = path.join(transfersDir, id, 'assembled.tmp');
+        const chunksDir = path.join(transfersDir, id, 'chunks');
+        const manifestPath = path.join(transfersDir, id, 'manifest.json');
+        const manifestBase = { ...transfer };
+        delete manifestBase.uploadedChunks;
+
+        // Persist an assembly ID before doing disk work. If the process stops
+        // after renaming the assembled file but before metadata is committed,
+        // the next completion request can move that same file back and finish.
+        // Refresh the expiry timestamp even when resuming an existing
+        // checkpoint. A large assembly must not be expired while it is active.
+        await writeJsonAtomic(manifestPath, {
+          ...manifestBase,
+          assembly: { completedChunks: committedChunks, fileId },
+          updatedAt: new Date().toISOString(),
+        });
+
+        const committedBytes = Math.min(committedChunks * transfer.chunkSize, transfer.size);
+        let assembledStat = await fsp.stat(assembledPath).catch(() => null);
+        const finalStat = await fsp.stat(filePath).catch(() => null);
+        if ((!assembledStat || assembledStat.size < committedBytes) && finalStat?.isFile() && finalStat.size >= committedBytes) {
+          await fsp.rm(assembledPath, { force: true });
+          await fsp.rename(filePath, assembledPath);
+          assembledStat = await fsp.stat(assembledPath);
         }
-        await handle.sync();
-        if (pendingChunkDeletes.length) {
-          await Promise.all(pendingChunkDeletes.map((chunkFile) => fsp.rm(chunkFile, { force: true })));
-          pendingChunkDeletes = [];
+        if (assembledStat && assembledStat.size < committedBytes) {
+          throw Object.assign(new Error('The saved assembly checkpoint is shorter than its recorded size.'), { statusCode: 500 });
         }
-      } catch (error) {
+        if (committedChunks > 0 && !assembledStat) {
+          throw Object.assign(new Error('The saved assembly checkpoint is missing its data file.'), { statusCode: 500 });
+        }
+
+        // Resume from the last durable 16-chunk checkpoint. Uncommitted source
+        // chunks are kept; once a batch is synced and its checkpoint is saved,
+        // only that batch's source chunks are reclaimed. Peak assembly overhead
+        // therefore stays bounded to one batch rather than another full copy.
+        const handle = await fsp.open(assembledPath, assembledStat ? 'r+' : 'w+', 0o600);
+        const hash = crypto.createHash('sha256');
+        try {
+          await handle.truncate(committedBytes);
+          if (committedBytes > 0) {
+            const prefix = fs.createReadStream(assembledPath, { start: 0, end: committedBytes - 1 });
+            for await (const bytes of prefix) hash.update(bytes);
+          }
+
+          let batchStart = committedChunks;
+          for (let index = committedChunks; index < transfer.totalChunks; index += 1) {
+            const chunkPath = path.join(chunksDir, `${index}.part`);
+            const chunk = await fsp.readFile(chunkPath);
+            const expected = Math.min(transfer.chunkSize, transfer.size - index * transfer.chunkSize);
+            if (chunk.length !== expected) throw new Error(`Chunk ${index} failed integrity checks.`);
+            hash.update(chunk);
+            let written = 0;
+            while (written < chunk.length) {
+              const result = await handle.write(chunk, written, chunk.length - written, index * transfer.chunkSize + written);
+              if (result.bytesWritten <= 0) throw new Error(`Could not write chunk ${index} to storage.`);
+              written += result.bytesWritten;
+            }
+
+            const nextCompletedChunks = index + 1;
+            if (nextCompletedChunks % 16 === 0 || nextCompletedChunks === transfer.totalChunks) {
+              await handle.sync();
+              await writeJsonAtomic(manifestPath, {
+                ...manifestBase,
+                assembly: { completedChunks: nextCompletedChunks, fileId },
+                updatedAt: new Date().toISOString(),
+              });
+              if (nextCompletedChunks < transfer.totalChunks) {
+                const cleanup = await Promise.allSettled(Array.from(
+                  { length: nextCompletedChunks - batchStart },
+                  (_, offset) => fsp.rm(path.join(chunksDir, `${batchStart + offset}.part`), { force: true }),
+                ));
+                for (const result of cleanup) {
+                  if (result.status === 'rejected') console.warn(`[PocketBeam] Could not reclaim an assembled chunk: ${result.reason?.message || result.reason}`);
+                }
+              }
+              batchStart = nextCompletedChunks;
+            }
+          }
+          await handle.sync();
+        } catch (error) {
+          await handle.close().catch(() => {});
+          // Keep the partial assembled file and every source chunk from the
+          // active batch. The durable checkpoint lets a retry resume safely.
+          throw error;
+        }
         await handle.close();
-        await fsp.rm(assembledPath, { force: true });
-        throw error;
-      }
-      await handle.close();
-      await fsp.rename(assembledPath, filePath);
-      const file = {
-        id: fileId,
-        originalName: transfer.originalName,
-        relativePath: transfer.relativePath,
-        mimeType: transfer.mimeType,
-        size: transfer.size,
-        sha256: hash.digest('hex'),
-        createdAt: new Date().toISOString(),
-      };
-      await writeJsonAtomic(path.join(metaDir, `${fileId}.json`), file);
-      await fsp.rm(path.join(transfersDir, id), { recursive: true, force: true });
-      emit('file-added', { file });
-      return json(res, 201, { file });
+        await fsp.rm(filePath, { force: true });
+        await fsp.rename(assembledPath, filePath);
+        const file = {
+          id: fileId,
+          transferId: id,
+          originalName: transfer.originalName,
+          relativePath: transfer.relativePath,
+          mimeType: transfer.mimeType,
+          size: transfer.size,
+          sha256: hash.digest('hex'),
+          createdAt: new Date().toISOString(),
+        };
+        try {
+          await writeJsonAtomic(path.join(metaDir, `${fileId}.json`), file);
+        } catch (error) {
+          // Keep the completed assembly available for a metadata retry. If the
+          // rename cannot be restored, getTransfer also checks the final path.
+          await fsp.rename(filePath, assembledPath).catch((restoreError) => {
+            console.error(`[PocketBeam] Could not restore completed assembly ${id}: ${restoreError.message}`);
+          });
+          throw error;
+        }
+        // The library entry is now durable. Cleanup failures must not make the
+        // client think the transfer failed (which would invite a duplicate).
+        await fsp.rm(path.join(transfersDir, id), { recursive: true, force: true }).catch((error) => {
+          console.warn(`[PocketBeam] Could not remove completed transfer ${id}: ${error.message}`);
+        });
+        emit('file-added', { file });
+        return json(res, 201, { file });
+      });
     }
 
     if (pathname === '/api/presence' && req.method === 'POST') {
@@ -650,6 +836,17 @@ function createPocketBeamServer(options = {}) {
       const deviceId = String(body.deviceId || '');
       if (!/^[A-Za-z0-9._:-]{1,80}$/.test(deviceId)) return json(res, 400, { error: 'Invalid device ID.' });
       const kind = ['mobile', 'tablet', 'desktop', 'other'].includes(body.kind) ? body.kind : 'other';
+
+      // The owner is the browser opened on the same device as the localhost
+      // server. LAN clients cannot claim this role; the first localhost
+      // browser becomes the owner for this process/session lifetime.
+      if (isLocalHostRequest(req) && (!ownerDeviceId || ownerDeviceId === deviceId)) {
+        ownerDeviceId = deviceId;
+        deviceNumbers.delete(deviceId);
+      } else if (deviceId !== ownerDeviceId && !deviceNumbers.has(deviceId)) {
+        deviceNumbers.set(deviceId, nextDeviceNumber++);
+      }
+
       devices.set(deviceId, {
         deviceId,
         name: safeDeviceName(body.name),
@@ -658,8 +855,8 @@ function createPocketBeamServer(options = {}) {
       });
       pruneDevices();
       const current = listDevices();
-      emit('devices', { devices: current });
-      return json(res, 200, { devices: current });
+      emit('devices', { devices: current, ownerDeviceId, sessionId });
+      return json(res, 200, { devices: current, ownerDeviceId, sessionId });
     }
 
     if (pathname === '/api/devices' && req.method === 'GET') {
@@ -856,6 +1053,7 @@ function createPocketBeamServer(options = {}) {
   return {
     server,
     token,
+    sessionId,
     port,
     host,
     dataDir,

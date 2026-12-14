@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const os = require('node:os');
+const http = require('node:http');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { createPocketBeamServer, getLanAddresses, safeFilename, safeRelativePath, safeMime, parseByteRange, formatBytes } = require('../server');
@@ -35,6 +36,37 @@ test('LAN address discovery prioritises Wi-Fi and physical adapters over virtual
 test('PocketBeam binds all IPv4 interfaces by default for local-network clients', () => {
   const app = createPocketBeamServer();
   assert.equal(app.host, '0.0.0.0');
+});
+
+test('each server start creates a fresh session ID and session key', async (t) => {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'pocketbeam-session-'));
+  const first = createPocketBeamServer({ host: '127.0.0.1', port: 0, dataDir: tempDir });
+  const firstAddress = await first.listen();
+  const firstResponse = await fetch(`http://127.0.0.1:${firstAddress.port}/api/session`, {
+    headers: { Authorization: `Bearer ${first.token}` },
+  });
+  const firstSession = await firstResponse.json();
+  await first.close();
+
+  const second = createPocketBeamServer({ host: '127.0.0.1', port: 0, dataDir: tempDir });
+  const secondAddress = await second.listen();
+  t.after(async () => {
+    await second.close();
+    await fs.rm(tempDir, { recursive: true, force: true });
+  });
+  const secondResponse = await fetch(`http://127.0.0.1:${secondAddress.port}/api/session`, {
+    headers: { Authorization: `Bearer ${second.token}` },
+  });
+  const secondSession = await secondResponse.json();
+
+  assert.notEqual(first.token, second.token);
+  assert.notEqual(first.sessionId, second.sessionId);
+  assert.equal(firstSession.sessionId, first.sessionId);
+  assert.equal(secondSession.sessionId, second.sessionId);
+  const staleKey = await fetch(`http://127.0.0.1:${secondAddress.port}/api/session`, {
+    headers: { Authorization: `Bearer ${first.token}` },
+  });
+  assert.equal(staleKey.status, 401);
 });
 
 test('byte range parser supports normal and suffix ranges', () => {
@@ -156,11 +188,165 @@ test('resumable transfers assemble chunks, preserve folder paths and support Ran
   assert.equal(file.size, 6);
   assert.equal(file.sha256, 'bef57ec7f53a6d40beb640a780a639c83bc29ac8a9816f1fc6c5c6dcd93c4721');
 
+  // Retrying completion after the first response was lost must not duplicate
+  // the library entry or report a misleading missing-transfer error.
+  const duplicateCompletion = await fetch(`${base}/api/transfers/${transfer.id}/complete`, { method: 'POST', headers });
+  assert.equal(duplicateCompletion.status, 200);
+  const duplicatePayload = await duplicateCompletion.json();
+  assert.equal(duplicatePayload.alreadyCompleted, true);
+  assert.equal(duplicatePayload.file.id, file.id);
+  const onlyOneFile = await fetch(`${base}/api/files`, { headers });
+  assert.equal((await onlyOneFile.json()).files.length, 1);
+
   const range = await fetch(`${base}/api/files/${file.id}/content?key=${encodeURIComponent(app.token)}`, { headers: { Range: 'bytes=1-4' } });
   assert.equal(range.status, 206);
   assert.equal(await range.text(), 'bcde');
   const pending = await fetch(`${base}/api/transfers`, { headers });
   assert.deepEqual((await pending.json()).transfers, []);
+});
+
+test('in-flight chunk writes stay invisible to transfer scans until atomically complete', async (t) => {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'pocketbeam-atomic-chunks-'));
+  const app = createPocketBeamServer({ host: '127.0.0.1', port: 0, dataDir: tempDir, chunkSize: 4 });
+  const address = await app.listen();
+  const base = `http://127.0.0.1:${address.port}`;
+  const headers = { Authorization: `Bearer ${app.token}` };
+  t.after(async () => {
+    await app.close();
+    await fs.rm(tempDir, { recursive: true, force: true });
+  });
+
+  const created = await fetch(`${base}/api/transfers`, {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'slow.bin', size: 4 }),
+  });
+  const transfer = (await created.json()).transfer;
+
+  let request;
+  const pendingUpload = new Promise((resolve, reject) => {
+    request = http.request(`${base}/api/transfers/${transfer.id}/chunks/0`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${app.token}`, 'Content-Type': 'application/octet-stream' },
+    }, (response) => {
+      const chunks = [];
+      response.on('data', (chunk) => chunks.push(chunk));
+      response.on('end', () => resolve({ status: response.statusCode, body: Buffer.concat(chunks).toString('utf8') }));
+    });
+    request.on('error', reject);
+  });
+  request.write(Buffer.from('ab'));
+  await new Promise((resolve) => setTimeout(resolve, 30));
+
+  const duringUpload = await fetch(`${base}/api/transfers/${transfer.id}`, { headers });
+  assert.equal(duringUpload.status, 200);
+  assert.deepEqual((await duringUpload.json()).transfer.uploadedChunks, []);
+
+  request.end(Buffer.from('cd'));
+  const uploaded = await pendingUpload;
+  assert.equal(uploaded.status, 200);
+  const afterUpload = await fetch(`${base}/api/transfers/${transfer.id}`, { headers });
+  assert.deepEqual((await afterUpload.json()).transfer.uploadedChunks, [0]);
+});
+
+test('cancelling a transfer waits for accepted chunk writes and blocks later writes', async (t) => {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'pocketbeam-cancel-race-'));
+  const app = createPocketBeamServer({ host: '127.0.0.1', port: 0, dataDir: tempDir, chunkSize: 4 });
+  const address = await app.listen();
+  const base = `http://127.0.0.1:${address.port}`;
+  const headers = { Authorization: `Bearer ${app.token}` };
+  t.after(async () => {
+    await app.close();
+    await fs.rm(tempDir, { recursive: true, force: true });
+  });
+
+  const created = await fetch(`${base}/api/transfers`, {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'cancel-race.bin', size: 4 }),
+  });
+  const transfer = (await created.json()).transfer;
+  const chunksDir = path.join(tempDir, 'transfers', transfer.id, 'chunks');
+
+  let request;
+  const pendingUpload = new Promise((resolve, reject) => {
+    request = http.request(`${base}/api/transfers/${transfer.id}/chunks/0`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${app.token}`, 'Content-Type': 'application/octet-stream' },
+    }, (response) => {
+      const chunks = [];
+      response.on('data', (chunk) => chunks.push(chunk));
+      response.on('end', () => resolve({ status: response.statusCode, body: Buffer.concat(chunks).toString('utf8') }));
+    });
+    request.on('error', reject);
+  });
+  request.write(Buffer.from('ab'));
+  let staged = false;
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const entries = await fs.readdir(chunksDir);
+    if (entries.some((name) => name.endsWith('.uploading'))) { staged = true; break; }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.equal(staged, true, 'chunk upload should be staged before cancellation starts');
+
+  const deletion = fetch(`${base}/api/transfers/${transfer.id}`, { method: 'DELETE', headers });
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  request.end(Buffer.from('cd'));
+  const [uploaded, deleted] = await Promise.all([pendingUpload, deletion]);
+  assert.equal(uploaded.status, 200);
+  assert.equal(deleted.status, 200);
+
+  const laterChunk = await fetch(`${base}/api/transfers/${transfer.id}/chunks/0`, {
+    method: 'PUT', headers, body: Buffer.from('abcd'),
+  });
+  assert.equal(laterChunk.status, 404);
+  const state = await fetch(`${base}/api/transfers/${transfer.id}`, { headers });
+  assert.equal(state.status, 404);
+});
+
+test('an aborted chunk can be reselected and uploaded again without stale partial chunks', async (t) => {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'pocketbeam-aborted-chunk-'));
+  const app = createPocketBeamServer({ host: '127.0.0.1', port: 0, dataDir: tempDir, chunkSize: 4 });
+  const address = await app.listen();
+  const base = `http://127.0.0.1:${address.port}`;
+  const headers = { Authorization: `Bearer ${app.token}` };
+  t.after(async () => {
+    await app.close();
+    await fs.rm(tempDir, { recursive: true, force: true });
+  });
+
+  const created = await fetch(`${base}/api/transfers`, {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'resume.bin', size: 4 }),
+  });
+  const transfer = (await created.json()).transfer;
+
+  const aborted = new Promise((resolve) => {
+    const request = http.request(`${base}/api/transfers/${transfer.id}/chunks/0`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${app.token}`, 'Content-Type': 'application/octet-stream' },
+    });
+    request.on('error', resolve);
+    request.write(Buffer.from('ab'));
+    setTimeout(() => request.destroy(), 30);
+  });
+  await aborted;
+
+  const afterAbort = await fetch(`${base}/api/transfers/${transfer.id}`, { headers });
+  assert.equal(afterAbort.status, 200);
+  assert.deepEqual((await afterAbort.json()).transfer.uploadedChunks, []);
+
+  const resumed = await fetch(`${base}/api/transfers/${transfer.id}/chunks/0`, {
+    method: 'PUT', headers, body: Buffer.from('abcd'),
+  });
+  assert.equal(resumed.status, 200);
+  const state = await fetch(`${base}/api/transfers/${transfer.id}`, { headers });
+  assert.deepEqual((await state.json()).transfer.uploadedChunks, [0]);
+
+  const complete = await fetch(`${base}/api/transfers/${transfer.id}/complete`, { method: 'POST', headers });
+  assert.equal(complete.status, 201);
+  const file = (await complete.json()).file;
+  const content = await fetch(`${base}/api/files/${file.id}/content?key=${encodeURIComponent(app.token)}`);
+  assert.equal(await content.text(), 'abcd');
 });
 
 test('transfer cancellation removes partial chunks and stale sessions expire', async (t) => {
@@ -191,6 +377,46 @@ test('transfer cancellation removes partial chunks and stale sessions expire', a
   assert.deepEqual((await list.json()).transfers, []);
   const staleState = await fetch(`${base}/api/transfers/${stale.id}`, { headers });
   assert.equal(staleState.status, 404);
+});
+
+test('presence identifies the localhost owner and numbers connected devices in join order', async (t) => {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'pocketbeam-roles-'));
+  const app = createPocketBeamServer({
+    host: '127.0.0.1', port: 0, dataDir: tempDir,
+    isLocalHostRequest: (req) => req.headers['x-test-local-host'] === '1',
+  });
+  const address = await app.listen();
+  const base = `http://127.0.0.1:${address.port}`;
+  const headers = { Authorization: `Bearer ${app.token}`, 'Content-Type': 'application/json' };
+  t.after(async () => {
+    await app.close();
+    await fs.rm(tempDir, { recursive: true, force: true });
+  });
+
+  const presence = async (deviceId, name, isOwner = false) => {
+    const response = await fetch(`${base}/api/presence`, {
+      method: 'POST',
+      headers: { ...headers, ...(isOwner ? { 'x-test-local-host': '1' } : {}) },
+      body: JSON.stringify({ deviceId, name, kind: 'desktop' }),
+    });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+
+  const firstPeer = await presence('peer-1', 'Galaxy');
+  assert.equal(firstPeer.devices[0].roleLabel, 'Connected device 1');
+  const secondPeer = await presence('peer-2', 'Oppo');
+  assert.equal(secondPeer.devices[1].roleLabel, 'Connected device 2');
+  const owner = await presence('host-1', 'Dell', true);
+
+  assert.equal(owner.ownerDeviceId, 'host-1');
+  assert.equal(owner.devices[0].deviceId, 'host-1');
+  assert.equal(owner.devices[0].roleLabel, 'Owner of this session');
+  assert.deepEqual(owner.devices.slice(1).map((device) => device.roleLabel), ['Connected device 1', 'Connected device 2']);
+
+  const attemptedClaim = await presence('peer-3', 'Another local tab');
+  assert.notEqual(attemptedClaim.ownerDeviceId, 'peer-3');
+  assert.equal(attemptedClaim.devices.at(-1).role, 'connected');
 });
 
 test('presence, SSE events and shared clipboard work with session authentication', async (t) => {
@@ -304,6 +530,51 @@ test('file and folder inputs remain separate and unsupported folder selection is
   assert.match(client, /webkitRelativePath/);
   assert.match(client, /files\.some\(\(file\)\s*=>\s*!file\.webkitRelativePath\)/);
   assert.match(client, /This browser can.t choose folders/i);
+});
+
+test('assembly resumes from a durable checkpoint without re-uploading reclaimed chunks', async (t) => {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'pocketbeam-assembly-resume-'));
+  const app = createPocketBeamServer({ host: '127.0.0.1', port: 0, dataDir: tempDir, chunkSize: 4 });
+  const address = await app.listen();
+  const base = `http://127.0.0.1:${address.port}`;
+  const headers = { Authorization: `Bearer ${app.token}` };
+  t.after(async () => {
+    await app.close();
+    await fs.rm(tempDir, { recursive: true, force: true });
+  });
+
+  const content = Buffer.from('PocketBeam assembly checkpoint recovery keeps the transfer consistent.');
+  const created = await fetch(`${base}/api/transfers`, {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'checkpoint.bin', size: content.length }),
+  });
+  const transfer = (await created.json()).transfer;
+  assert.ok(transfer.totalChunks > 16);
+
+  const transferDir = path.join(tempDir, 'transfers', transfer.id);
+  const chunksDir = path.join(transferDir, 'chunks');
+  for (let index = 16; index < transfer.totalChunks; index += 1) {
+    const part = content.subarray(index * transfer.chunkSize, Math.min(content.length, (index + 1) * transfer.chunkSize));
+    await fs.writeFile(path.join(chunksDir, `${index}.part`), part);
+  }
+  // Simulate a process stop after the first 16-chunk checkpoint. The temp file
+  // includes stray uncommitted bytes, which completion must truncate safely.
+  await fs.writeFile(path.join(transferDir, 'assembled.tmp'), Buffer.concat([content.subarray(0, 64), Buffer.from('uncommitted')]));
+  const manifestPath = path.join(transferDir, 'manifest.json');
+  const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+  manifest.assembly = { completedChunks: 16, fileId: '11111111-1111-4111-8111-111111111111' };
+  manifest.updatedAt = new Date().toISOString();
+  await fs.writeFile(manifestPath, JSON.stringify(manifest));
+
+  const stateResponse = await fetch(`${base}/api/transfers/${transfer.id}`, { headers });
+  assert.equal(stateResponse.status, 200);
+  assert.deepEqual((await stateResponse.json()).transfer.uploadedChunks, Array.from({ length: transfer.totalChunks }, (_, index) => index));
+
+  const completed = await fetch(`${base}/api/transfers/${transfer.id}/complete`, { method: 'POST', headers });
+  assert.equal(completed.status, 201);
+  const file = (await completed.json()).file;
+  const downloaded = await fetch(`${base}/api/files/${file.id}/content?key=${encodeURIComponent(app.token)}`);
+  assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), content);
 });
 
 test('large resumable assembly handles more than one disk-flush batch', async (t) => {

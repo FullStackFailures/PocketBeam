@@ -217,9 +217,55 @@ function showPairGate() {
   $('#pairKeyInput').focus();
 }
 
+function invalidateSession() {
+  sessionToken = '';
+  localStorage.removeItem(tokenStorageKey);
+  if (eventSource) eventSource.close();
+  eventSource = null;
+  if (heartbeatTimer) clearInterval(heartbeatTimer);
+  heartbeatTimer = null;
+  renderDevices([]);
+  updateHostStatus('warning', 'Session changed · Pair again');
+  showPairGate();
+}
+
+function extractPairingKey(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  try {
+    const scannedUrl = new URL(raw);
+    if (!['http:', 'https:'].includes(scannedUrl.protocol) || scannedUrl.username || scannedUrl.password) return '';
+    let fragmentKey = '';
+    try {
+      fragmentKey = decodeURIComponent(scannedUrl.hash.replace(/^#/, ''));
+    } catch {
+      // A malformed percent escape in a pasted URL should not become a token.
+      fragmentKey = '';
+    }
+    const key = fragmentKey || scannedUrl.searchParams.get('key') || '';
+    if (!key) return '';
+    if (scannedUrl.origin !== window.location.origin) {
+      // A non-owner may still be on an old LAN adapter URL when the host
+      // restarts or selects another adapter. Follow the host URL encoded in
+      // its freshly generated QR rather than trying the new key on the old
+      // origin. The path is pinned to `/` so a QR cannot send us to an
+      // unrelated application route.
+      const hostUrl = new URL('/', scannedUrl.origin);
+      hostUrl.hash = key;
+      showToast('Opening the PocketBeam host shown in this QR code…');
+      window.location.assign(hostUrl.href);
+      return '';
+    }
+    return key;
+  } catch {
+    return raw.replace(/^#/, '');
+  }
+}
+
 function acceptPairingKey(value) {
-  const key = String(value || '').trim().replace(/^#/, '');
-  if (key.length < 20) return showToast('That session key looks incomplete.');
+  const key = extractPairingKey(value);
+  if (key.length < 20) return showToast('That session key or pairing QR looks incomplete.');
+  stopPairQrScanner();
   sessionToken = key;
   localStorage.setItem(tokenStorageKey, sessionToken);
   $('#pairGate').hidden = true;
@@ -234,7 +280,13 @@ async function api(path, options = {}) {
   let payload = {};
   const contentType = response.headers.get('content-type') || '';
   if (contentType.includes('application/json')) payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error || `Request failed (${response.status}).`);
+  if (!response.ok) {
+    if (response.status === 401 && sessionToken) invalidateSession();
+    const error = new Error(payload.error || `Request failed (${response.status}).`);
+    error.status = response.status;
+    error.payload = payload;
+    throw error;
+  }
   return payload;
 }
 
@@ -258,6 +310,104 @@ function renderPairQr() {
     });
   } catch {
     target.textContent = 'This pairing link is too long to create a QR code. Copy the link instead.';
+  }
+}
+
+
+let pairQrStream = null;
+let pairQrAnimationFrame = 0;
+let pairQrDetector = null;
+
+function stopPairQrScanner() {
+  if (pairQrAnimationFrame) cancelAnimationFrame(pairQrAnimationFrame);
+  pairQrAnimationFrame = 0;
+  if (pairQrStream) {
+    for (const track of pairQrStream.getTracks()) track.stop();
+    pairQrStream = null;
+  }
+  const video = $('#pairQrVideo');
+  if (video) {
+    video.pause();
+    video.srcObject = null;
+  }
+  const panel = $('#pairQrScannerPanel');
+  if (panel) panel.hidden = true;
+  const button = $('#pairQrScanButton');
+  if (button) button.hidden = false;
+}
+
+async function handleScannedPairingValue(value) {
+  const key = extractPairingKey(value);
+  if (key.length < 20) return false;
+  $('#pairKeyInput').value = key;
+  acceptPairingKey(key);
+  return true;
+}
+
+async function scanPairQrFrame() {
+  const video = $('#pairQrVideo');
+  if (!video || !pairQrDetector || !pairQrStream) return;
+  try {
+    if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+      const results = await pairQrDetector.detect(video);
+      if (results.length && await handleScannedPairingValue(results[0].rawValue)) return;
+    }
+  } catch {
+    // A frame may not yet be decodable while the camera is starting.
+  }
+  if (pairQrStream) pairQrAnimationFrame = requestAnimationFrame(scanPairQrFrame);
+}
+
+async function startPairQrScanner() {
+  if (typeof window.BarcodeDetector !== 'function') {
+    showToast('QR scanning is not supported by this browser. Use the phone camera to open the pairing link, or paste the session key.');
+    return;
+  }
+  try {
+    pairQrDetector = new window.BarcodeDetector({ formats: ['qr_code'] });
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      showToast('Live camera access is blocked on this local HTTP page. Choose “Take photo of QR” to capture the host code.');
+      $('#pairQrImageInput').click();
+      return;
+    }
+    pairQrStream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: 'environment' } },
+    });
+    const video = $('#pairQrVideo');
+    video.srcObject = pairQrStream;
+    $('#pairQrScannerPanel').hidden = false;
+    $('#pairQrScanButton').hidden = true;
+    await video.play();
+    scanPairQrFrame();
+  } catch (error) {
+    stopPairQrScanner();
+    showToast(error.name === 'NotAllowedError'
+      ? 'Camera permission was denied. Paste the session key or use the phone camera app.'
+      : `Could not start QR scanning: ${error.message || 'camera unavailable'}`);
+  }
+}
+
+async function scanPairQrImage(file) {
+  if (!file) return;
+  if (typeof window.BarcodeDetector !== 'function' || typeof createImageBitmap !== 'function') {
+    showToast('This browser cannot read QR images. Open the pairing link with the camera app or paste the session key.');
+    return;
+  }
+  try {
+    const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+    const bitmap = await createImageBitmap(file);
+    try {
+      const results = await detector.detect(bitmap);
+      if (!results.length) return showToast('No PocketBeam QR code was found in that image.');
+      await handleScannedPairingValue(results[0].rawValue);
+    } finally {
+      bitmap.close?.();
+    }
+  } catch (error) {
+    showToast(`Could not read that QR image: ${error.message || 'unsupported image'}`);
+  } finally {
+    $('#pairQrImageInput').value = '';
   }
 }
 
@@ -485,7 +635,7 @@ function renderDevices(devices = connectedDevices) {
   }
   for (const device of connectedDevices) {
     const item = document.createElement('div');
-    item.className = 'device-item';
+    item.className = `device-item${device.role === 'owner' ? ' is-owner' : ''}`;
     const avatar = document.createElement('span');
     avatar.className = 'device-avatar';
     avatar.innerHTML = svgIcon(deviceIcon(device.kind));
@@ -494,7 +644,8 @@ function renderDevices(devices = connectedDevices) {
     const name = document.createElement('strong');
     name.textContent = device.name || 'Device';
     const state = document.createElement('span');
-    state.textContent = device.deviceId === deviceId ? 'This browser · Connected' : 'Connected now';
+    const thisBrowser = device.deviceId === deviceId ? ' · This browser' : '';
+    state.textContent = `${device.roleLabel || (device.role === 'owner' ? 'Owner of this session' : `Connected device ${device.deviceNumber || '—'}`)}${thisBrowser}`;
     copy.append(name, state);
     item.append(avatar, copy);
     if (device.deviceId === deviceId) {
@@ -509,7 +660,9 @@ function renderDevices(devices = connectedDevices) {
 
 function renderRecoveries() {
   const panel = $('#recoveryPanel');
-  const recoverable = allTransfers.filter((transfer) => transfer.totalChunks > transfer.uploadedChunks.length);
+  // Every listed transfer is unfinished until its completion metadata is committed.
+  // A crash may occur after all chunks arrive but before the final response.
+  const recoverable = allTransfers;
   if (!recoverable.length) {
     panel.hidden = true;
     return;
@@ -646,6 +799,7 @@ function transferStateLabel(task) {
   if (task.state === 'cancelled') return 'Cancelled';
   if (task.state === 'starting') return 'Preparing';
   if (task.state === 'uploading') return 'Uploading';
+  if (task.state === 'finalizing') return 'Saving';
   return 'Queued';
 }
 
@@ -654,8 +808,8 @@ function renderTransferQueue() {
   const queue = $('#transferQueue');
   wrap.hidden = transferTasks.length === 0;
   queue.replaceChildren();
-  const active = transferTasks.filter((task) => ['pending', 'starting', 'uploading', 'paused', 'failed'].includes(task.state)).length;
-  document.documentElement.dataset.busy = transferTasks.some((task) => ['starting', 'uploading'].includes(task.state)) ? '1' : '';
+  const active = transferTasks.filter((task) => ['pending', 'starting', 'uploading', 'finalizing', 'paused', 'failed'].includes(task.state)).length;
+  document.documentElement.dataset.busy = transferTasks.some((task) => ['starting', 'uploading', 'finalizing'].includes(task.state)) ? '1' : '';
   $('#queueSummary').textContent = `${active} active · ${transferTasks.filter((task) => task.state === 'completed').length} completed`;
   for (const task of transferTasks.slice().reverse().slice(0, 12)) {
     const row = document.createElement('article');
@@ -697,6 +851,7 @@ function renderTransferQueue() {
       right.textContent = `${formatBytes(task.speedBps)}/s · ${formatDuration(remaining / task.speedBps)}`;
     } else if (task.state === 'failed') right.textContent = task.error || 'Retry available';
     else if (task.state === 'completed') right.textContent = 'Saved to the host device';
+    else if (task.state === 'finalizing') right.textContent = 'Saving assembled file to the host…';
     else if (task.state === 'paused') right.textContent = 'Waiting to resume';
     else right.textContent = task.state === 'pending' ? 'In queue' : 'Preparing transfer';
     meta.append(left, right);
@@ -725,7 +880,7 @@ function renderTransferQueue() {
       retry.addEventListener('click', () => retryTask(task));
       controls.appendChild(retry);
     }
-    if (!['completed', 'cancelled'].includes(task.state)) {
+    if (!['completed', 'cancelled', 'finalizing'].includes(task.state)) {
       const cancel = document.createElement('button');
       cancel.className = 'transfer-control danger';
       cancel.type = 'button';
@@ -749,9 +904,15 @@ function wakeTask(task) {
 }
 
 function pauseTask(task) {
-  if (task.cancelled || task.state === 'completed') return;
+  if (task.cancelled || task.state === 'completed' || task.paused) return;
   task.paused = true;
   task.state = 'paused';
+  // Stop bytes currently in flight. The server publishes a chunk only after
+  // its full body has been verified, so an aborted chunk is safely retried.
+  for (const xhr of task.activeXhrs) {
+    xhr.__pocketbeamPauseAbort = true;
+    xhr.abort();
+  }
   renderTransferQueue();
 }
 
@@ -780,6 +941,7 @@ function retryTask(task) {
   task.cancelled = false;
   task.paused = false;
   task.state = 'pending';
+  if (task.transferId) claimedTransferIds.add(task.transferId);
   task.error = '';
   task.speedBps = 0;
   task.sampleAt = performance.now();
@@ -819,15 +981,19 @@ function uploadChunk(task, index, blob) {
     xhr.addEventListener('abort', () => {
       task.activeXhrs.delete(xhr);
       task.inflightBytes.delete(index);
-      reject(new Error('Transfer cancelled.'));
+      const wasPaused = Boolean(xhr.__pocketbeamPauseAbort && task.paused && !task.cancelled);
+      const error = new Error(wasPaused ? 'Upload paused.' : 'Transfer cancelled.');
+      error.code = wasPaused ? 'UPLOAD_PAUSED' : 'UPLOAD_ABORTED';
+      reject(error);
     });
     xhr.send(blob);
   });
 }
 
 async function uploadChunkWithRetry(task, index, blob) {
+  let failures = 0;
   let lastError;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  while (failures < 3) {
     if (task.cancelled) throw new Error('Transfer cancelled.');
     await waitIfPaused(task);
     if (task.cancelled) throw new Error('Transfer cancelled.');
@@ -835,9 +1001,17 @@ async function uploadChunkWithRetry(task, index, blob) {
       await uploadChunk(task, index, blob);
       return;
     } catch (error) {
-      lastError = error;
       if (task.cancelled) throw error;
-      if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 350 * (attempt + 1)));
+      // A user pause is not a failed attempt. Wait for Resume and retry this
+      // exact chunk without consuming the transient-network retry budget.
+      if (task.paused) {
+        await waitIfPaused(task);
+        if (task.cancelled) throw new Error('Transfer cancelled.');
+        continue;
+      }
+      lastError = error;
+      failures += 1;
+      if (failures < 3) await new Promise((resolve) => setTimeout(resolve, 350 * failures));
     }
   }
   throw lastError || new Error('Chunk upload failed.');
@@ -852,6 +1026,7 @@ function matchesPendingTransfer(transfer, file, relativePath) {
 
 async function prepareTransfer(task) {
   if (task.transferId) {
+    claimedTransferIds.add(task.transferId);
     try {
       const existing = await api(`/api/transfers/${encodeURIComponent(task.transferId)}`);
       task.doneChunks = new Set(existing.transfer.uploadedChunks || []);
@@ -859,10 +1034,13 @@ async function prepareTransfer(task) {
       return existing.transfer;
     } catch (error) {
       if (!/not found/i.test(error.message)) throw error;
+      claimedTransferIds.delete(task.transferId);
       task.transferId = null;
     }
   }
 
+  const latest = await api('/api/transfers');
+  allTransfers = latest.transfers || [];
   const match = allTransfers.find((transfer) => !claimedTransferIds.has(transfer.id)
     && matchesPendingTransfer(transfer, task.file, task.relativePath));
   if (match) {
@@ -889,6 +1067,57 @@ async function prepareTransfer(task) {
   return created.transfer;
 }
 
+async function uploadMissingChunks(task, transfer) {
+  task.totalChunks = transfer.totalChunks;
+  task.chunkSize = transfer.chunkSize;
+  task.doneChunks = new Set(transfer.uploadedChunks || []);
+  task.doneBytes = Array.from(task.doneChunks).reduce((sum, index) => sum + Math.min(task.chunkSize, task.file.size - index * task.chunkSize), 0);
+  task.state = task.paused ? 'paused' : 'uploading';
+  renderTransferQueue();
+
+  let cursor = 0;
+  const missing = Array.from({ length: task.totalChunks }, (_, index) => index).filter((index) => !task.doneChunks.has(index));
+  const worker = async () => {
+    while (cursor < missing.length) {
+      await waitIfPaused(task);
+      if (task.cancelled) throw new Error('Transfer cancelled.');
+      const index = missing[cursor++];
+      const start = index * task.chunkSize;
+      const end = Math.min(task.file.size, start + task.chunkSize);
+      const blob = task.file.slice(start, end);
+      await uploadChunkWithRetry(task, index, blob);
+      if (!task.cancelled) {
+        task.doneChunks.add(index);
+        task.doneBytes += blob.size;
+        task.inflightBytes.delete(index);
+        renderTransferQueue();
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(3, Math.max(1, missing.length)) }, () => worker()));
+}
+
+async function completeTransferWithRecovery(task) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await waitIfPaused(task);
+    if (task.cancelled) throw new Error('Transfer cancelled.');
+    try {
+      return await api(`/api/transfers/${encodeURIComponent(task.transferId)}/complete`, { method: 'POST' });
+    } catch (error) {
+      if (error.status !== 409 || !Array.isArray(error.payload?.missingChunks)) throw error;
+      // Re-read the host's authoritative chunk list, then resend only the
+      // chunks it still lacks. This also repairs clients that lost an upload
+      // response after the server had already accepted the chunk.
+      const state = await api(`/api/transfers/${encodeURIComponent(task.transferId)}`);
+      const transfer = state.transfer;
+      const uploaded = new Set(transfer.uploadedChunks || []);
+      transfer.uploadedChunks = [...uploaded];
+      await uploadMissingChunks(task, transfer);
+    }
+  }
+  throw new Error('The host still reports missing chunks after three recovery attempts. Select the same source file to retry.');
+}
+
 async function runTask(task) {
   task.state = 'starting';
   task.error = '';
@@ -898,34 +1127,12 @@ async function runTask(task) {
   renderTransferQueue();
   try {
     const transfer = await prepareTransfer(task);
-    task.totalChunks = transfer.totalChunks;
-    task.doneBytes = Array.from(task.doneChunks).reduce((sum, index) => sum + Math.min(task.chunkSize, task.file.size - index * task.chunkSize), 0);
-    task.state = task.paused ? 'paused' : 'uploading';
+    await uploadMissingChunks(task, transfer);
+    task.state = 'finalizing';
     renderTransferQueue();
-    let cursor = 0;
-    const missing = Array.from({ length: task.totalChunks }, (_, index) => index).filter((index) => !task.doneChunks.has(index));
-    const worker = async () => {
-      while (cursor < missing.length) {
-        await waitIfPaused(task);
-        if (task.cancelled) throw new Error('Transfer cancelled.');
-        const index = missing[cursor++];
-        const start = index * task.chunkSize;
-        const end = Math.min(task.file.size, start + task.chunkSize);
-        const blob = task.file.slice(start, end);
-        await uploadChunkWithRetry(task, index, blob);
-        if (!task.cancelled) {
-          task.doneChunks.add(index);
-          task.doneBytes += blob.size;
-          task.inflightBytes.delete(index);
-          renderTransferQueue();
-        }
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(3, Math.max(1, missing.length)) }, () => worker()));
-    await waitIfPaused(task);
-    if (task.cancelled) throw new Error('Transfer cancelled.');
-    await api(`/api/transfers/${encodeURIComponent(task.transferId)}/complete`, { method: 'POST' });
+    await completeTransferWithRecovery(task);
     task.state = 'completed';
+    if (task.transferId) claimedTransferIds.delete(task.transferId);
     task.doneBytes = task.file.size;
     task.inflightBytes.clear();
     renderTransferQueue();
@@ -940,6 +1147,7 @@ async function runTask(task) {
       task.state = 'failed';
       task.error = error.message || 'Transfer failed';
     }
+    if (task.transferId) claimedTransferIds.delete(task.transferId);
     renderTransferQueue();
     if (!task.cancelled) showToast(`${task.file.name}: ${task.error}`);
   }
@@ -1091,6 +1299,16 @@ $('#pairForm').addEventListener('submit', (event) => {
   event.preventDefault();
   acceptPairingKey($('#pairKeyInput').value);
 });
+$('#pairQrScanButton').addEventListener('click', startPairQrScanner);
+$('#pairQrPhotoButton').addEventListener('click', () => {
+  if (typeof window.BarcodeDetector !== 'function') {
+    showToast('This browser cannot decode QR images. Use your camera app to open the pairing link, or paste the session key.');
+    return;
+  }
+  $('#pairQrImageInput').click();
+});
+$('#pairQrStopButton').addEventListener('click', stopPairQrScanner);
+$('#pairQrImageInput').addEventListener('change', (event) => scanPairQrImage(event.target.files?.[0]));
 $('#copyConnectButton').addEventListener('click', () => copyText(pairedUrl()));
 $('#networkAddressSelect').addEventListener('change', (event) => {
   selectedLanAddress = event.target.value;

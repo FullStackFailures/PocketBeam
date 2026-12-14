@@ -46,6 +46,58 @@ test('pairing UI exposes alternate adapters and refreshes both the link and QR',
   assert.match(app, /qr\.addData\(pairedUrl\(\)\)/);
 });
 
+test('the pairing gate offers QR scanning and a camera-image fallback', async () => {
+  const html = await read('public/index.html');
+  const app = await read('public/app.js');
+  const server = await read('server.js');
+  for (const id of ['pairQrScanButton', 'pairQrPhotoButton', 'pairQrScannerPanel', 'pairQrVideo', 'pairQrStopButton', 'pairQrImageInput']) {
+    assert.match(html, new RegExp(`id="${id}"`));
+  }
+  assert.match(html, /Or paste the session key/);
+  assert.match(app, /new window\.BarcodeDetector\(\{ formats: \['qr_code'\] \}\)/);
+  assert.match(app, /getUserMedia/);
+  assert.match(app, /scanPairQrImage/);
+  assert.match(app, /window\.location\.assign\(hostUrl\.href\)/);
+  assert.match(app, /function invalidateSession\(\)/);
+  assert.match(app, /response\.status === 401 && sessionToken/);
+  assert.match(server, /camera=\(self\)/);
+});
+
+test('device UI distinguishes the localhost owner from numbered LAN peers', async () => {
+  const app = await read('public/app.js');
+  const server = await read('server.js');
+  assert.match(server, /Owner of this session/);
+  assert.match(server, /Connected device \$\{deviceNumber/);
+  assert.match(server, /req\.socket\?\.remoteAddress/);
+  assert.match(app, /device\.roleLabel/);
+  assert.match(app, /device\.role === 'owner'/);
+});
+
+test('pause aborts active chunk requests and retry recovery does not spend retry budget', async () => {
+  const app = await read('public/app.js');
+  const server = await read('server.js');
+  assert.match(app, /xhr\.__pocketbeamPauseAbort = true/);
+  assert.match(app, /if \(task\.paused\) \{/);
+  assert.match(app, /let failures = 0/);
+  assert.match(app, /completeTransferWithRecovery/);
+  assert.match(app, /task\.state = 'finalizing'/);
+  assert.match(app, /\['completed', 'cancelled', 'finalizing'\]\.includes\(task\.state\)/);
+  assert.match(app, /const latest = await api\('\/api\/transfers'\)/);
+  assert.match(app, /const recoverable = allTransfers/);
+  assert.doesNotMatch(app, /transfer\.totalChunks > \(transfer\.uploadedChunks \|\| \[\]\)\.length/);
+  assert.match(server, /\.uploading/);
+  assert.match(server, /await fsp\.rename\(tempPath, chunkPath\)/);
+});
+
+test('the service worker cache is versioned for the current app release', async () => {
+  const html = await read('public/index.html');
+  const worker = await read('public/sw.js');
+  const pkg = JSON.parse(await read('package.json'));
+  assert.equal(pkg.version, '3.2.0');
+  assert.match(html, /PocketBeam <b>3\.2\.0<\/b>/);
+  assert.match(worker, /pocketbeam-static-v3-2-0/);
+});
+
 test('appearance follows the operating system by default and supports saved theme choices', async () => {
   const html = await read('public/index.html');
   const app = await read('public/app.js');

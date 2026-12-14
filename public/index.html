@@ -185,7 +185,7 @@
       </aside>
     </div>
 
-    <footer class="page-footer"><span>PocketBeam <b>3.1.0</b></span><span>Files remain on the host · <a href="/LICENSE">MIT License</a></span></footer>
+    <footer class="page-footer"><span>PocketBeam <b>3.2.0</b></span><span>Files remain on the host · <a href="/LICENSE">MIT License</a></span></footer>
   </main>
 
   <nav class="mobile-nav" aria-label="Workspace sections">
@@ -200,9 +200,18 @@
       <span class="gate-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="8" cy="16" r="3.5" class="mark-dot"/><path d="M13 16h12"/><path d="m21 11 5 5-5 5"/></svg></span>
       <p class="label">Device pairing</p>
       <h2 id="pairGateTitle">Connect to PocketBeam</h2>
-      <p>Open the pairing link, or enter the session key shown in the host terminal.</p>
-      <form id="pairForm"><label for="pairKeyInput">Session key</label><input id="pairKeyInput" type="text" autocomplete="off" spellcheck="false" placeholder="Paste session key" required><button class="button button-primary" type="submit">Connect device</button></form>
-      <small>The session key changes whenever the host restarts.</small>
+      <p>Scan the QR code shown by the host, open its pairing link, or enter the session key from the host terminal.</p>
+      <div class="pair-qr-actions">
+        <button class="button button-secondary" id="pairQrScanButton" type="button">Scan QR code</button>
+        <button class="button button-secondary" id="pairQrPhotoButton" type="button">Take photo of QR</button>
+      </div>
+      <div class="pair-qr-scanner" id="pairQrScannerPanel" hidden>
+        <video id="pairQrVideo" autoplay muted playsinline aria-label="Camera view for scanning a PocketBeam QR code"></video>
+        <button class="button button-secondary button-small" id="pairQrStopButton" type="button">Stop camera</button>
+      </div>
+      <input id="pairQrImageInput" type="file" accept="image/*" capture="environment" hidden>
+      <form id="pairForm"><label for="pairKeyInput">Or paste the session key</label><input id="pairKeyInput" type="text" autocomplete="off" spellcheck="false" placeholder="Paste session key" required><button class="button button-primary" type="submit">Connect device</button></form>
+      <small>Each host restart creates a new private session. Live camera scanning depends on browser permissions; on local HTTP, use the QR photo option or your camera app.</small>
     </div>
   </div>
 

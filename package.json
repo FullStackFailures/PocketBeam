@@ -1,6 +1,6 @@
 {
   "name": "pocketbeam",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "private": true,
   "description": "Cross-platform local-network file transfer and shared clipboard for Windows, Linux, Android and iOS browsers.",
   "main": "server.js",

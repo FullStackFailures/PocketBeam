@@ -345,6 +345,11 @@ textarea::placeholder, input::placeholder { color: var(--ink-3); }
 .gate-card h2 { font: 700 26px/1.1 var(--font-display); letter-spacing: -.03em; }
 .gate-card p:not(.label) { color: var(--ink-2); font-size: 14.5px; }
 .gate-card small { color: var(--ink-3); font-size: 12.5px; }
+.pair-qr-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pair-qr-actions .button { flex: 1 1 150px; }
+.pair-qr-scanner { display: grid; gap: 8px; }
+.pair-qr-scanner video { width: 100%; max-height: 240px; aspect-ratio: 4 / 3; object-fit: cover; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: #111; }
+.device-item.is-owner .device-avatar { background: var(--accent); color: var(--accent-ink); }
 #pairForm { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 8px 0 4px; }
 #pairForm input { min-height: 46px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--bg); font: 400 14px var(--font-mono); }
 
