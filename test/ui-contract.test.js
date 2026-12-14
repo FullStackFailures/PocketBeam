@@ -113,7 +113,7 @@ test('the service worker cache is versioned for the current app release', async 
   const worker = await read('public/sw.js');
   const pkg = JSON.parse(await read('package.json'));
   assert.equal(pkg.version, '3.2.2');
-  assert.match(html, /PocketBeam <b>3\.2\.1<\/b>/);
+  assert.match(html, /PocketBeam <b>3\\.2\\.2<\\/b>/);
   assert.match(worker, /pocketbeam-static-v3-2-2/);
 });
 
