@@ -94,7 +94,7 @@ fi
 
 echo ""
 echo "Starting PocketBeam..."
-echo "Your library is stored in your user data folder and is kept when you update the app."
+echo "Your library is stored in: $PROJECT_ROOT/data"
 echo "Keep this terminal open while transferring. Press Ctrl+C to stop PocketBeam."
 echo ""
 export POCKETBEAM_AUTO_OPEN=1

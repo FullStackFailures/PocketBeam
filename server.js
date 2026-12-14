@@ -11,7 +11,7 @@ const { pipeline } = require('node:stream/promises');
 const { spawn, spawnSync } = require('node:child_process');
 
 const APP_NAME = 'PocketBeam';
-const VERSION = '3.2.1';
+const VERSION = '3.2.2';
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const DEFAULT_PORT = Number.parseInt(process.env.PORT || '8787', 10);
@@ -35,27 +35,40 @@ function directoryHasFiles(directory) {
   }
 }
 
-function hasLegacyUserData() {
-  const legacy = path.join(ROOT, 'data');
-  return ['files', 'metadata', 'notes', 'transfers'].some((name) => directoryHasFiles(path.join(legacy, name)));
+function hasLegacyUserDataAt(directory) {
+  return ['files', 'metadata', 'notes', 'transfers'].some((name) => directoryHasFiles(path.join(directory, name)));
 }
 
 function getDefaultDataDir() {
   if (process.env.POCKETBEAM_DATA_DIR) return path.resolve(process.env.POCKETBEAM_DATA_DIR);
 
-  // Keep libraries created by PocketBeam v1/v2 in place when upgrading.
-  if (hasLegacyUserData()) return path.join(ROOT, 'data');
-
-  if (process.platform === 'win32') {
-    return path.join(process.env.LOCALAPPDATA || os.homedir(), 'PocketBeam', 'data');
+  // Store data beside the directory from which PocketBeam was launched.
+  // Official launchers set their working directory to the extracted project.
+  const preferred = path.resolve(process.cwd(), 'data');
+  if (!directoryHasFiles(preferred)) {
+    const legacyCandidates = [
+      path.join(ROOT, 'data'),
+      process.platform === 'win32' ? path.join(process.env.LOCALAPPDATA || os.homedir(), 'PocketBeam', 'data') : null,
+      process.platform === 'darwin' ? path.join(os.homedir(), 'Library', 'Application Support', 'PocketBeam', 'data') : null,
+      process.platform !== 'win32' && process.platform !== 'darwin' && process.env.TERMUX_VERSION
+        ? path.join(os.homedir(), 'storage', 'shared', 'PocketBeam', 'data') : null,
+      process.platform !== 'win32' && process.platform !== 'darwin' && !process.env.TERMUX_VERSION
+        ? path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'pocketbeam', 'data') : null,
+    ].filter(Boolean);
+    const legacy = legacyCandidates.find((candidate) =>
+      path.resolve(candidate) !== preferred && hasLegacyUserDataAt(candidate));
+    if (legacy) {
+      fs.mkdirSync(preferred, { recursive: true });
+      for (const name of ['files', 'metadata', 'notes', 'transfers']) {
+        const source = path.join(legacy, name);
+        if (fs.existsSync(source)) {
+          fs.cpSync(source, path.join(preferred, name), { recursive: true, force: false, errorOnExist: false });
+        }
+      }
+      console.warn(`[PocketBeam] Existing library copied from ${legacy} to ${preferred}. The original data was kept as a backup.`);
+    }
   }
-  if (process.platform === 'darwin') {
-    return path.join(os.homedir(), 'Library', 'Application Support', 'PocketBeam', 'data');
-  }
-  if (process.env.TERMUX_VERSION && fs.existsSync(path.join(os.homedir(), 'storage', 'shared'))) {
-    return path.join(os.homedir(), 'storage', 'shared', 'PocketBeam', 'data');
-  }
-  return path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'pocketbeam', 'data');
+  return preferred;
 }
 
 const DATA_DIR = getDefaultDataDir();

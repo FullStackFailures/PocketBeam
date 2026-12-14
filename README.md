@@ -2,7 +2,7 @@
   <img src="public/icon.svg" alt="PocketBeam" width="88" height="88">
   <h1>PocketBeam</h1>
   <p><strong>Your devices. Your files. Your network.</strong></p>
-  <p>Move files, folders and text between Windows, Linux, macOS, Android, iPhone, iPad and other modern browsers — directly over your local network.</p>
+  <p>Move files and text between Windows, Linux, macOS, Android, iPhone, iPad and other modern browsers — directly over your local network.</p>
   <p>
     <a href="https://github.com/FullStackFailures/PocketBeam/actions/workflows/test.yml"><img src="https://github.com/FullStackFailures/PocketBeam/actions/workflows/test.yml/badge.svg" alt="Cross-platform tests"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License"></a>
@@ -14,20 +14,20 @@
 
 ## What is PocketBeam?
 
-PocketBeam 3.2.1 is a private, host-based file-transfer workspace. One device runs the Node.js server and stores the library; other devices join from a browser on the same Wi-Fi network or personal hotspot.
+PocketBeam 3.2.2 is a private, host-based file-transfer workspace. One device runs the Node.js server and stores the library; other devices join from a browser on the same Wi-Fi network or personal hotspot.
 
-Send files and folders, resume interrupted uploads, browse and download the host library, preview supported file types, and share text or links. Files stay on the host device — PocketBeam does not upload them to a PocketBeam cloud service.
+Send multiple files, resume interrupted uploads, browse and download the host library, preview supported file types, and share text or links. Files stay on the host device — PocketBeam does not upload them to a PocketBeam cloud service.
 
 **No account, cloud drive, subscription or remote file relay is required.**
 
 ## The workspace
 
-PocketBeam 3.2.1 hardens Windows transfer-manifest writes: writes to the same manifest are serialized, flushed to disk, and retried when Windows temporarily denies an atomic rename. Upload progress now updates existing transfer rows rather than rebuilding their controls, keeping Pause and Cancel clickable while a file is moving.
+PocketBeam 3.2.2 hardens Windows transfer-manifest writes: writes to the same manifest are serialized, flushed to disk, and retried when Windows temporarily denies an atomic rename. Upload progress now updates existing transfer rows rather than rebuilding their controls, keeping Pause and Cancel clickable while a file is moving.
 
 
 The redesigned single-page interface is organised around four sections in the top navigation:
 
-- **Send:** drag and drop files, choose files or supported folders, and monitor the transfer queue.
+- **Send:** drag and drop files, choose multiple files, and monitor the transfer queue.
 - **Library:** search, preview, download or delete files stored on the host.
 - **Devices:** see the session owner and currently connected browsers, choose a LAN adapter, and open the pairing QR/link.
 - **Text:** share text or links with connected browsers and save notes on the host.
@@ -119,8 +119,6 @@ bash ~/PocketBeam/scripts/update-android.sh
 3. Scan the host QR code or open the pairing link in Safari.
 4. Use **Choose files** to send documents or photos. Safari's download controls can save received files into the Files app.
 
-Folder selection varies by browser. Select files individually when Safari does not offer a folder picker.
-
 ---
 
 ## Pair devices and manage sessions
@@ -146,7 +144,6 @@ All devices must be able to reach the host over the same local network. Guest Wi
 - **Pause and resume:** Pause stops scheduling new chunks and aborts active chunk requests. The host discards incomplete staged chunks; Resume retries those chunks while keeping already verified chunks.
 - **Recovery checks:** the client re-reads the host's confirmed chunk list and retries any chunks the host reports as missing before it marks a transfer complete. Completion requests are idempotent, so retrying after a lost response does not create a duplicate library file.
 - **Atomic chunk storage:** chunks are staged under temporary names and published only after their full size is verified, so a status refresh cannot delete a partially written chunk. Assembly checkpoints preserve the verified prefix while reclaiming source chunks in 16-chunk batches; only the active batch needs temporary extra space.
-- **Folder uploads:** supported directory pickers preserve relative folder paths. Unsupported browsers can still upload individual files.
 - **Transfer queue:** two file-level workers process pending files; each file can use up to three parallel chunk uploads. Queue controls include pause, resume, retry and cancel.
 - **Large files:** no application-level file-size limit is enabled by default. Actual limits are available storage, filesystem constraints and browser capabilities. `MAX_FILE_MB` can set an optional cap.
 - **File library:** search, preview supported formats, download and delete files stored on the host.
@@ -159,35 +156,18 @@ All devices must be able to reach the host over the same local network. Guest Wi
 
 ## Where your files are stored
 
-New installations use a per-user data folder:
+By default, PocketBeam stores received files and session data in the `data/` directory inside the folder from which its launcher starts the server:
 
-| Host platform | Default data folder |
+| Platform | Default data location |
 | --- | --- |
-| Windows | `%LOCALAPPDATA%\PocketBeam\data` |
-| Linux | `$XDG_DATA_HOME/pocketbeam/data`, or `~/.local/share/pocketbeam/data` |
-| macOS | `~/Library/Application Support/PocketBeam/data` |
-| Android / Termux | `~/storage/shared/PocketBeam/data` when shared storage is available |
+| Windows | `<extracted PocketBeam folder>\\data` |
+| Linux / macOS | `<PocketBeam project folder>/data` |
+| Android / Termux | `<PocketBeam project folder>/data` |
 
-**Upgrades preserve existing libraries.** If a previous installation already contains files, metadata, notes or unfinished transfers under the repository's `data/` directory, PocketBeam continues using that legacy location.
+The directory contains `data/files/` (file bytes), `data/metadata/` (file metadata), `data/notes/` (saved notes) and `data/transfers/` (resumable uploads). The default follows the launch working directory; set `POCKETBEAM_DATA_DIR` to override it.
 
-To choose another location, set `POCKETBEAM_DATA_DIR` before starting the host.
+**Existing libraries are preserved during the location change.** If the new project-local data directory has no user data and an older platform-specific library exists, PocketBeam copies its files, metadata, notes and transfer state into the new location. The old directory is retained as a backup and is not deleted. Confirm your library appears in PocketBeam before manually cleaning up the old folder.
 
-**Windows PowerShell**
-
-```powershell
-$env:POCKETBEAM_DATA_DIR = "D:\PocketBeamData"
-.\Start-PocketBeam.bat
-```
-
-**Linux / macOS**
-
-```bash
-POCKETBEAM_DATA_DIR="$HOME/PocketBeamData" bash start-pocketbeam.sh
-```
-
-Do not delete an old data directory until you have confirmed that the files and notes are visible in the active library.
-
----
 
 ## Privacy and security
 
@@ -234,10 +214,9 @@ Read [SECURITY.md](SECURITY.md) for the security model and [PRIVACY.md](PRIVACY.
 - Pause stops new chunk scheduling, aborts in-flight requests, and retries interrupted chunks after Resume; already verified chunks remain saved. Cancel stops the workers and removes the incomplete transfer from the host.
 - On Windows, PocketBeam retries short-lived manifest rename locks. Repeated file-access errors should be checked against host data-folder permissions and Windows Security / antivirus activity.
 
-**Folder selection is unavailable**
+**Need to send a folder?**
 
-- Select files individually, or use a current desktop browser with directory-picker support.
-- iPhone/iPad folder support varies; individual file selection remains available.
+- The folder picker has been removed because some Android browsers returned a zero-byte directory placeholder instead of the folder contents. Select multiple files instead; a proper ZIP-based folder transfer will be added separately.
 
 **The browser does not open automatically**
 

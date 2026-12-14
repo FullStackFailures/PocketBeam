@@ -112,9 +112,9 @@ test('the service worker cache is versioned for the current app release', async 
   const html = await read('public/index.html');
   const worker = await read('public/sw.js');
   const pkg = JSON.parse(await read('package.json'));
-  assert.equal(pkg.version, '3.2.1');
+  assert.equal(pkg.version, '3.2.2');
   assert.match(html, /PocketBeam <b>3\.2\.1<\/b>/);
-  assert.match(worker, /pocketbeam-static-v3-2-1/);
+  assert.match(worker, /pocketbeam-static-v3-2-2/);
 });
 
 test('appearance follows the operating system by default and supports saved theme choices', async () => {
@@ -164,4 +164,23 @@ test('workspace styling includes mobile navigation, keyboard focus and reduced m
   assert.match(css, /@media \(max-width: 860px\)/);
   assert.match(css, /prefers-reduced-motion/);
   assert.match(css, /min-height:\s*42px/);
+});
+
+test('the unreliable folder picker is removed while multi-file selection remains', async () => {
+  const html = await read('public/index.html');
+  const app = await read('public/app.js');
+  assert.doesNotMatch(html, /folderInput|browseFolderButton|Choose folder|folderPickerNote/);
+  assert.doesNotMatch(app, /folderInput|browseFolderButton|chooseFolder|handleFolderSelection|showDirectoryPicker/);
+  assert.match(html, /id="browseFilesButton"/);
+});
+
+test('default data follows the launch working directory and preserves legacy libraries', async () => {
+  const server = await read('server.js');
+  const windows = await read('scripts/start-windows.ps1');
+  const linux = await read('start-pocketbeam.sh');
+  assert.match(server, /path\.resolve\(process\.cwd\(\), 'data'\)/);
+  assert.match(server, /hasLegacyUserDataAt/);
+  assert.match(server, /fs\.cpSync\(source, path\.join\(preferred, name\)/);
+  assert.match(windows, /Set-Location \$ProjectRoot/);
+  assert.match(linux, /cd "\$PROJECT_ROOT"/);
 });

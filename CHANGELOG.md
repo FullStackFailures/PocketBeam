@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.2.2 — 2026-12-14
+
+- Removed the unreliable browser folder picker. Some Android browser/file-picker combinations returned a zero-byte directory placeholder instead of the files inside it; multi-file selection and drag-and-drop remain available.
+- Changed default storage to `./data` relative to the launch working directory. Official Windows, Linux/macOS and Termux launchers start from the extracted project folder.
+- Added a non-destructive migration: when the new local data folder is empty, an existing platform-specific library is copied into it and the old source is retained as a backup.
+
+
 ## 3.2.1 — 2026-12-14
 
 - Fixed transfer-card horizontal overflow: queue rows and their children now respect the available workspace width, truncate long names and wrap metadata instead of pushing into the Devices panel.

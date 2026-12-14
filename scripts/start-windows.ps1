@@ -60,7 +60,7 @@ if (-not $NodePath -or (Get-NodeMajorVersion $NodePath) -lt 22) {
 
 Write-Host ""
 Write-Host "Starting PocketBeam..." -ForegroundColor Green
-Write-Host "Your files are stored in your Windows user profile, not inside the downloaded project folder."
+Write-Host ("Your files are stored in: " + (Join-Path $ProjectRoot "data"))
 Write-Host "Keep this window open while you transfer files. Press Ctrl+C to stop PocketBeam."
 Write-Host ""
 $env:POCKETBEAM_AUTO_OPEN = "1"

@@ -112,7 +112,6 @@ const transferTasks = [];
 const claimedTransferIds = new Set();
 
 const fileInput = $('#fileInput');
-const folderInput = $('#folderInput');
 const dropzone = $('#dropzone');
 
 function detectDeviceName() {
@@ -1266,56 +1265,6 @@ function uploadFiles(fileList) {
   renderTransferQueue();
   scheduleQueue();
   fileInput.value = '';
-  folderInput.value = '';
-}
-
-async function collectDirectoryFiles(directoryHandle, relativeRoot, output) {
-  for await (const entry of directoryHandle.values()) {
-    if (entry.kind === 'file') {
-      const file = await entry.getFile();
-      output.push({ file, relativePath: `${relativeRoot}/${entry.name}` });
-    } else if (entry.kind === 'directory') {
-      await collectDirectoryFiles(entry, `${relativeRoot}/${entry.name}`, output);
-    }
-  }
-}
-
-async function chooseFolder() {
-  // File System Access API is the cleanest native directory picker where a
-  // secure-context browser provides it. LAN HTTP usually falls through to
-  // the directory input below.
-  if (window.isSecureContext && typeof window.showDirectoryPicker === 'function') {
-    try {
-      const directory = await window.showDirectoryPicker({ mode: 'read' });
-      const uploads = [];
-      await collectDirectoryFiles(directory, directory.name, uploads);
-      if (!uploads.length) return showToast('That folder does not contain any files.');
-      uploadFiles(uploads);
-      return;
-    } catch (error) {
-      if (error?.name === 'AbortError') return;
-      showToast(`Folder picker unavailable: ${error.message || 'use the browser folder picker instead'}`);
-      return;
-    }
-  }
-  if (!('webkitdirectory' in folderInput)) {
-    showToast('This browser can’t choose folders. Choose files individually, or try a desktop browser.');
-    return;
-  }
-  folderInput.click();
-}
-
-function handleFolderSelection(fileList) {
-  const files = Array.from(fileList || []);
-  if (!files.length) return;
-  // Some Android browser/file-picker combinations ignore webkitdirectory and
-  // return a flat file selection. Do not silently discard the folder paths.
-  if (files.some((file) => !file.webkitRelativePath)) {
-    folderInput.value = '';
-    showToast('That was a file picker, not a folder picker. Nothing was uploaded. Choose files individually, or try a desktop browser.');
-    return;
-  }
-  uploadFiles(files);
 }
 
 async function shareClipboard(event) {
@@ -1403,13 +1352,8 @@ $('#resumeExistingButton').addEventListener('click', () => fileInput.click());
 $('#closePreview').addEventListener('click', () => $('#previewDialog').close());
 $('#previewDialog').addEventListener('close', () => { $('#previewBody').replaceChildren(); currentPreviewUrl = null; });
 $('#browseFilesButton').addEventListener('click', (event) => { event.stopPropagation(); fileInput.click(); });
-$('#browseFolderButton').addEventListener('click', (event) => { event.stopPropagation(); chooseFolder(); });
 dropzone.addEventListener('click', (event) => { if (!event.target.closest('button')) fileInput.click(); });
 fileInput.addEventListener('change', () => uploadFiles(fileInput.files));
-folderInput.addEventListener('change', () => handleFolderSelection(folderInput.files));
-if (!('webkitdirectory' in folderInput) && !(window.isSecureContext && typeof window.showDirectoryPicker === 'function')) {
-  $('#folderPickerNote').textContent = 'This browser can’t choose folders. You can still select individual files.';
-}
 for (const eventName of ['dragenter', 'dragover']) dropzone.addEventListener(eventName, (event) => { event.preventDefault(); dropzone.classList.add('dragging'); });
 for (const eventName of ['dragleave', 'drop']) dropzone.addEventListener(eventName, (event) => { event.preventDefault(); dropzone.classList.remove('dragging'); });
 dropzone.addEventListener('drop', (event) => uploadFiles(event.dataTransfer?.files));
