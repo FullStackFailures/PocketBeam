@@ -3,11 +3,6 @@
   <h1>PocketBeam</h1>
   <p><strong>Your devices. Your files. Your network.</strong></p>
   <p>Move files and text between Windows, Linux, macOS, Android, iPhone, iPad and other modern browsers — directly over your local network.</p>
-  <p>
-    <a href="https://github.com/FullStackFailures/PocketBeam/actions/workflows/test.yml"><img src="https://github.com/FullStackFailures/PocketBeam/actions/workflows/test.yml/badge.svg" alt="Cross-platform tests"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License"></a>
-    <img src="https://img.shields.io/badge/runtime%20dependencies-none-brightgreen" alt="No runtime npm dependencies">
-  </p>
 </div>
 
 ---
